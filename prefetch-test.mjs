@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {createPrefetch} from './web/prefetch-manager.js';
+let ready=119,index=0,missing=false,requested=-1;
+const p=createPrefetch({readySeconds:()=>ready,rate:()=>1,next:()=>index,load:async()=>missing?null:new Blob([new Uint8Array(48000)]),enqueue:()=>{index++;ready+=30},prioritize:i=>requested=i});
+await p.refill();assert.equal(ready,209);assert.equal(index,3);
+ready=150;await p.refill();assert.equal(index,3);
+ready=100;missing=true;await p.refill();assert.equal(requested,3);
+let resolve;const q=createPrefetch({readySeconds:()=>0,rate:()=>1,next:()=>1,load:()=>new Promise(r=>resolve=r),enqueue:()=>{throw Error('Stale enqueue')},prioritize:()=>{}});
+const pending=q.refill();q.invalidate();resolve(new Blob(['aa']));await pending;q.close();
+console.log('Prefetch hysteresis and cancellation checks passed');

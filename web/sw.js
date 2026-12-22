@@ -8,7 +8,7 @@ self.onactivate=e=>e.waitUntil((async()=>{
 self.onfetch=e=>{
  const r=e.request
  if(r.method!=='GET'||!r.url.startsWith(self.registration.scope))return
- const path=r.url.slice(self.registration.scope.length)
+ const path=r.url.slice(self.registration.scope.length)||'./'
  if(!files.includes(path)&&!path.startsWith('ort/')&&!path.startsWith('kokoro-worker.js')&&!path.startsWith('pdf.'))return
  e.respondWith((async()=>{
   const c=await caches.open(version)
@@ -17,6 +17,6 @@ self.onfetch=e=>{
    const res=await fetch(r)
    if(res.ok&&r.mode!=='navigate')await c.put(r,res.clone()).catch(()=>{})
    return res
-  }catch(error){return await c.match(r)||Response.error()}
+  }catch(error){return await c.match(r)||(r.mode==='navigate'&&await c.match('./'))||Response.error()}
  })())
 }

@@ -5,4 +5,49 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  assert.ok(result.distinct);await page.reload();
  const samples=await page.evaluate(async k=>{const {createVault}=await import('./audio-vault.js');const v=createVault('test-vault');if(!await v.archive(k))throw Error('Archive failed');const pcm=await v.get(k);if(!await v.restore(k))throw Error('Restore failed');const a=Array.from(new Int16Array(await pcm.arrayBuffer()));await v.remove(k);if(await v.get(k)!==null)throw Error('Delete failed');return a;},result.k);
  assert.deepEqual(samples,[1,-2,3]);console.log('Persistent vault reload checks passed');
+ page.setDefaultTimeout(9000)
+ page.on('pageerror',e=>console.error(e))
+ page.on('dialog',d=>d.accept())
+ await page.evaluate(()=>{
+  window.calls=0
+  window.Worker=class{
+   postMessage({id}){window.calls++;queueMicrotask(()=>this.onmessage({data:{id,buffers:[new Int16Array(3600).fill(123).buffer]}}))}
+   terminate(){}
+  }
+ })
+ await page.selectOption('#engine','kokoro')
+ await page.check('#progressiveMode')
+ async function action(name,prefix){
+  await page.click('[data-action="'+name+'"]')
+  await page.waitForSelector('#vaultBusy',{state:'hidden'})
+  assert.ok((await page.textContent('#note')).startsWith(prefix),await page.textContent('#note'))
+ }
+ await action('store','Stored')
+ const calls=await page.evaluate(()=>window.calls)
+ assert.ok(calls>1)
+ await action('archive','Archived')
+ await action('store','Stored')
+ assert.equal(await page.evaluate(()=>window.calls),calls)
+ await action('restore','Restored')
+ await page.click('#next')
+ const pos=await page.inputValue('#seek')
+ const chapters=await page.locator('#chapters button').allTextContents()
+ await action('export','Ready')
+ const download=page.waitForEvent('download')
+ await page.click('#downloads a')
+ const path=await (await download).path()
+ await page.setInputFiles('#bookFile',path)
+ await page.waitForSelector('#vaultBusy',{state:'hidden'})
+ assert.match(await page.textContent('#note'),/Recording imported/)
+ assert.equal(await page.inputValue('#seek'),pos)
+ assert.deepEqual(await page.locator('#chapters button').allTextContents(),chapters)
+ await page.click('#play')
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Finished reading'))
+ assert.equal(await page.evaluate(()=>window.calls),calls)
+ await action('delete','Progressive audio deleted')
+ assert.deepEqual(await page.locator('#chapters button').allTextContents(),chapters)
+ await page.locator('#list button').last().click()
+ await action('store','Stored')
+ assert.equal(await page.evaluate(()=>window.calls),calls)
+ console.log('Store, archive, restore, transfer, playback and isolated deletion passed')
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

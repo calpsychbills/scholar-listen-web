@@ -33,6 +33,7 @@ export function createVault(name='scholarlisten-vault-1'){
   });
  }
  return {
+  keys:range=>transaction('readonly',s=>s.getAllKeys(range)),
   async put(key,pcm){
    if(!(pcm instanceof Blob)||!pcm.size||pcm.size%2)throw Error('Invalid PCM');
    await transaction('readwrite',s=>s.put({version:1,revision:crypto.randomUUID(),pcm,bytes:pcm.size,sampleRate:24000,seconds:pcm.size/48000},key));

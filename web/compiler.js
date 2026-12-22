@@ -1,6 +1,9 @@
 import {audioKey,createVault} from './audio-vault.js';
 import {createWorkerPool} from './worker-pool.js';
 import {analyzePCM} from './acoustics.js';
+export function blockKey(text,voice,settings='compiler-v1'){
+ return audioKey({text,voice,model:'Kokoro-82M-v1.0-ONNX:q8',settings})
+}
 // Experimental compiler. Bounded batches preserve ordering and checkpoint each result.
 export function createCompiler({vault=createVault(),factory=()=>new Worker(new URL('kokoro-worker.js?v=16',import.meta.url),{type:'module'}),workers=1,onDiagnostic=()=>{},onStorageError=()=>{}}={}){
  const pool=createWorkerPool({factory,size:workers});let generation=0,closed=false,busy=false;
@@ -9,7 +12,7 @@ export function createCompiler({vault=createVault(),factory=()=>new Worker(new U
   busy=true;const token=generation;
   const check=()=>{if(closed||token!==generation)throw Error('Compilation cancelled')};
   async function one(text,index){
-   check();const key=await audioKey({text,voice,model:'Kokoro-82M-v1.0-ONNX:q8',settings});
+   check();const key=await blockKey(text,voice,settings);
    check();let pcm=await vault.get(key).catch(()=>null);check();const cached=!!pcm;
    if(!pcm){({pcm}=await pool.submit({index,text,voice}));check();
     try{await vault.put(key,pcm)}catch(e){onStorageError(e)}

@@ -12,7 +12,7 @@ export function createPrefetch({readySeconds,rate,next,load,enqueue,prioritize,l
   refilling=true;
   running=(async()=>{
    while(valid()&&seconds()<high&&queuedBytes()<maxBytes){
-    const item=next();if(!item){refilling=false;break}
+    const item=next();if(item==null){refilling=false;break}
     const pcm=await load(item);
     if(!valid())break;
     if(!pcm){prioritize(item);break}

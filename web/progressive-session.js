@@ -25,7 +25,7 @@ export function createSession({context,segments,passages,transform,segmentation,
  // Prefetch consumes typed PCM; expose byte size for its queue guard.
  async function tick(){
   if(!active||closed)return;
-  if(task)return task;
+  if(task)return;
   const token=epoch;
   task=(async()=>{
    await prefetch.refill();

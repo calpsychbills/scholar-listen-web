@@ -1,3 +1,4 @@
+import {pronunciation} from './science.js?v=1.1'
 const $=id=>document.getElementById(id), say=m=>$('status').textContent=m
 const demo={id:'sample',type:'Sample',title:'How historians read evidence',text:
 'Introduction\nImagine two accounts of the same strike. A newspaper describes a disruption. A worker remembers a victory. How would you decide what happened?\n\n# Ask who wrote it\nStart with the author and the audience. Was the paper speaking to business owners? Was the worker recalling the strike many years later? Each source can reveal something that the other leaves out.\n\n# Compare the accounts\nLook for a record made for another purpose. A payroll ledger might tell you how long work stopped. It cannot tell you what it felt like to risk a job. Reading these accounts together gives us a fuller history.'}
@@ -52,31 +53,90 @@ function render(){
  try{localStorage.setItem('pos:'+current.id,at)}catch{}
  }
 }
-function stop(){serial++;running=false;speech?.cancel();$('play').textContent='Play'}
+function stop(){serial++;previewing=false;$('preview').textContent='Preview voice';running=false;speech?.cancel();$('play').textContent='Play'}
 function go(n){const resume=running;stop();at=Math.min(parts.length-1,Math.max(0,n));render();if(resume)read()}
-function read(){
+function read(){speak(parts[at],false)}
+function speak(text,preview){
  const voice=voices[+$('voice').value]
- if(!voice){refresh();say('Select an installed local voice to play. If none appear, check your device speech settings.');return}
- const token=++serial;running=true;render()
- u=new SpeechSynthesisUtterance(parts[at].replace(/\b(DNA|RNA|MRI|EEG|ADHD)\b/g,x=>x.split('').join(' ')))
+ if(!voice){refresh();return report('Select an installed local voice. If none appear, check device speech settings.')}
+ const token=++serial;running=!preview;previewing=preview;render()
+ if(preview)$('preview').textContent='Stop preview'
+ u=new SpeechSynthesisUtterance(transform(text))
  u.voice=voice;u.lang=voice.lang;u.rate=+$('rate').value
- u.onend=()=>{if(token!==serial)return;if(at+1<parts.length){at++;read()}else{stop();at=0;render();say('Finished reading.')}}
- u.onerror=()=>{if(token===serial){stop();say('Speech interrupted. Try another voice or press Play again.')}}
+ u.onend=()=>{if(token!==serial)return;if(preview){stop();return}if(at+1<parts.length){at++;read()}else{stop();at=0;render();say('Finished reading.')}}
+ u.onerror=()=>{if(token===serial){stop();report('Speech interrupted. Try another voice or press Play again.')}}
  speech.speak(u)
 }
 function refresh(){
- const last=voices[+$('voice').value]?.voiceURI
+ const last=prefs.voice||voices[+$('voice').value]?.voiceURI
  voices=(speech?.getVoices()||[]).filter(v=>v.localService).sort((a,b)=>Number(b.lang.startsWith('en'))-Number(a.lang.startsWith('en')))
  $('voice').replaceChildren(...voices.map((v,i)=>new Option(v.name+' · '+v.lang,i)))
  if(!voices.length)$('voice').add(new Option('No local voice',''))
- else $('voice').selectedIndex=Math.max(0,voices.findIndex(v=>v.voiceURI===last))
+ else $('voice').selectedIndex=Math.max(0,voices.findIndex(v=>(v.voiceURI||v.name)===last))
 }
+let previewing=false, prefs={}, transform
+const prefKey='scholarlisten:voice:1'
+function report(msg){say(msg);$('studioMsg').textContent=msg}
+function savePrefs(){
+ try{localStorage.setItem(prefKey,JSON.stringify(prefs));return true}
+ catch{report('Storage unavailable. These settings apply for this visit.');return false}
+}
+function showSample(){
+ $('result').textContent=transform($('sample').value)
+}
+function rebuild(){
+ transform=pronunciation(prefs.entries,prefs.science)
+ showSample()
+ $('rules').replaceChildren()
+ prefs.entries.forEach(([term,value],i)=>{
+ const row=document.createElement('div'),label=document.createElement('span')
+ row.className='row';label.textContent=term+' → '+value
+ row.append(label,button('Edit',()=>{
+ $('term').value=term;$('spoken').value=value;$('spoken').focus()
+ }),button('Remove',()=>{
+ prefs.entries.splice(i,1);rebuild();if(savePrefs())$('studioMsg').textContent='Removed '+term
+ }))
+ $('rules').append(row)
+ })
+}
+function setupStudio(){
+ try{prefs=JSON.parse(localStorage.getItem(prefKey)||'{}')||{}}catch{}
+ if(!Array.isArray(prefs.entries))prefs.entries=[]
+ prefs.science=prefs.science!==false
+ $('science').checked=prefs.science
+ if(Array.from($('rate').options).some(o=>o.value===prefs.rate))$('rate').value=prefs.rate
+ rebuild()
+ $('sample').oninput=showSample
+ $('useLine').onclick=()=>{$('sample').value=parts[at];showSample()}
+ $('preview').onclick=()=>{
+ if(previewing){stop();return}
+ const sample=$('sample').value.trim()
+ if(!sample)return report('Enter a sample or use the current passage.')
+ stop();report('');speak(sample,true)
+ }
+ $('studio').ontoggle=()=>{if(!$('studio').open&&previewing)stop()}
+ $('science').onchange=()=>{
+ prefs.science=$('science').checked;savePrefs();rebuild();go(at)
+ }
+ $('ruleForm').onsubmit=e=>{
+ e.preventDefault()
+ const term=$('term').value.trim(),value=$('spoken').value.trim()
+ if(!term||!value)return report('Enter both the term and its pronunciation.')
+ const i=prefs.entries.findIndex(([k])=>k.toLowerCase()===term.toLowerCase())
+ if(i<0&&prefs.entries.length>=200)return report('Remove a correction before adding more than 200.')
+ if(i<0)prefs.entries.push([term,value]);else prefs.entries[i]=[term,value]
+ e.target.reset();if(previewing)stop()
+ rebuild();if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
+ }
+}
+setupStudio()
 refresh();speech?.addEventListener('voiceschanged',refresh)
-$('play').onclick=()=>{say('');running?stop():read()}
+$('play').onclick=()=>{say('');if(previewing)stop();running?stop():read()}
 $('prev').onclick=()=>go(sections[Math.max(0,section()-1)].start)
 $('next').onclick=()=>go(sections[section()+1].start)
 $('seek').onchange=e=>go(+e.target.value)
-$('voice').onchange=$('rate').onchange=()=>go(at)
+$('voice').onchange=()=>{const v=voices[+$('voice').value];prefs.voice=v?.voiceURI||v?.name;savePrefs();go(at)}
+$('rate').onchange=()=>{prefs.rate=$('rate').value;savePrefs();go(at)}
 function skip(dir){
  let words=75*Number($('rate').value),i=at
  while(words>0&&parts[i+dir]){if(dir<0)i--;words-=parts[i].split(/\s+/).length;if(dir>0)i++}

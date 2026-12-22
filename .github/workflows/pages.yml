@@ -4,10 +4,11 @@ on:
     branches: [main]
   workflow_dispatch:
 concurrency:
-  group: pages
+  group: scholarlisten-reader
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -32,6 +33,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web/
+      - name: Wait for any default Pages build for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..36}; do
+            pending=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length')
+            if [ "$pending" = "0" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "Default Pages job still active" >&2
+          exit 1
   deploy:
     needs: build
     runs-on: ubuntu-24.04

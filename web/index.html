@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ScholarListen</title><meta name="theme-color" content="#122f36">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ee;color:#132f36;font:16px/1.5 system-ui}main{max-width:720px;margin:auto;padding:22px 16px 60px}header,nav,.row,summary{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:24px}strong{font: bold 24px Georgia;letter-spacing:-1px}header img{vertical-align:middle;margin-right:8px;border-radius:10px}button,select,input,textarea{font:inherit;color:inherit;max-width:100%;border:1px solid #ccd6d4;background:white;border-radius:12px;padding:10px;min-height:46px}button,summary,select{cursor:pointer}button{font-weight:600}button:disabled{opacity:.4}button:active{transform:scale(.97)}.add{flex:1}article{background:linear-gradient(145deg,#193e45,#10282f);color:white;border-radius:24px;padding:24px 18px;margin:16px 0;box-shadow:0 10px 25px #1232}small{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:#97dccb}h1{font:normal 30px/1.15 Georgia;overflow-wrap:anywhere;margin:14px 0}article p{color:#c9d7dc;min-height:3em;overflow-wrap:anywhere}input[type=range]{width:100%;accent-color:#a7e8cc;padding:0;margin:0}nav button{border:0;color:white;background:none;padding:6px;min-width:40px}nav{margin:10px auto 20px;max-width:420px}#play{background:#a7e8cc;color:#132f36;width:68px;height:68px;border-radius:50%}article select{background:#ffffff10;color:white;border-color:#ffffff40;min-width:0}option{color:#123}details,section{background:white;border:1px solid #dde2dd;border-radius:16px;padding:14px;margin:12px 0}summary{font-weight:650;min-height:32px}summary:after{content:'＋'}details[open] summary:after{content:'−'}textarea,input{width:100%;margin-bottom:10px}section button,#pdf{background:#145a56;color:white}#list button,#chapters button{border:none;text-align:left;background:transparent;overflow-wrap:anywhere}#chapters button{display:block;width:100%}#chapters .active{background:#dcf2e9;color:#145a56}footer,#status,details p{font-size:14px;color:#475f63}#status:empty{display:none}#voice{flex:1}#status{font-weight:600}#counter{font-size:13px;color:#d1ede5}#share{font-size:14px}#saved{font-size:14px}#list .row{border-top:1px solid #eee}
+</style>
+<main>
+<header><strong><img src="mark.svg" width="36" alt="">ScholarListen</strong><button id="share">Share app</button></header>
+<div class="row"><button class="add" id="pdf">＋ Add PDFs</button><button class="add" id="paste">Paste text</button></div>
+<input hidden type="file" id="files" multiple accept="application/pdf,.pdf">
+<section hidden id="editor"><input id="title" placeholder="Title (optional)" aria-label="Title"><textarea id="text" rows="7" placeholder="Paste an essay or paper here…" aria-label="Text"></textarea><button id="save">Save and open</button></section>
+<p role="status" id="status"></p>
+<article>
+<small id="kind"></small><h1 id="name"></h1><b id="heading"></b><p id="excerpt"></p>
+<div id="counter"></div><input type="range" min="0" value="0" id="seek" aria-label="Reading position">
+<nav><button id="prev" aria-label="Previous section">|◀</button><button id="back" aria-label="Back about 30 seconds">−30s</button><button id="play">Play</button><button id="next30" aria-label="Forward about 30 seconds">+30s</button><button id="next" aria-label="Next section">▶|</button></nav>
+<div class="row"><select id="voice" aria-label="Voice"></select><select id="rate" aria-label="Speed"><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></div>
+</article>
+<details open><summary>Sections</summary><div id="chapters"></div></details>
+<details open><summary>My library <span id="saved"></span></summary><div id="list"></div></details>
+<details><summary>Install &amp; listening tips</summary><p>On iPhone, open in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown. Add your papers after installation.</p><p>Use PDFs with selectable text. Check the reading order on columns. Scans need OCR first. Skips estimate time from word counts. Pause resumes at the beginning of the current passage. Test locked-screen playback while parked.</p></details>
+<footer>Web preview · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Only local speech voices are offered. Share app sends just the link.</footer>
+</main><script type="module" src="reader.js"></script></html>

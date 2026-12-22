@@ -1,0 +1,47 @@
+name: Build and publish ScholarListen
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: pages
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bundle reader and PDF support
+        run: |
+          npm install --no-save --ignore-scripts pdfjs-dist@4.10.38 playwright@1.56.1 sharp@0.34.5
+          cp node_modules/pdfjs-dist/legacy/build/{pdf,pdf.worker}.mjs web/
+          cp node_modules/pdfjs-dist/LICENSE web/pdfjs-LICENSE.txt
+          node -e "require('sharp')('web/mark.svg').resize(512).png().toFile('web/icon.png').catch(e=>{console.error(e);process.exit(1)})"
+      - name: Check phone layout, library, link sharing and PDF import
+        run: |
+          npx playwright install chromium --only-shell
+          mkdir -p _site
+          cp -R web _site/scholar-listen-web
+          python3 -m http.server 8080 --directory _site &
+          node web-test.cjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        uses: actions/deploy-pages@v4
+        id: deployment

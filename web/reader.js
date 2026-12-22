@@ -1,3 +1,4 @@
+import {createSession} from './progressive-session.js';
 import {reflow} from './phrasing.js?v=16'
 import {rolling} from './rolling.js?v=16'
 import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=16'
@@ -165,7 +166,7 @@ function rebuild(){
  row.append(label,button('Edit',()=>{
  $('term').value=term;$('spoken').value=value;$('spoken').focus()
  }),button('Remove',()=>{
- if(driving)stop();prefs.entries.splice(i,1);rebuild();if(stream)go(at);if(savePrefs())$('studioMsg').textContent='Removed '+term
+ if(driving)stop();prefs.entries.splice(i,1);rebuild();if(stream||progressive)go(at);if(savePrefs())$('studioMsg').textContent='Removed '+term
  }))
  $('rules').append(row)
  })
@@ -197,7 +198,7 @@ function setupStudio(){
  if(i<0&&prefs.entries.length>=200)return report('Remove a correction before adding more than 200.')
  if(i<0)prefs.entries.push([term,value]);else prefs.entries[i]=[term,value]
  e.target.reset();if(previewing||driving)stop()
- rebuild();if(stream)go(at);if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
+ rebuild();if(stream||progressive)go(at);if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
  }
 }
 const decks=[new Audio(),new Audio()]
@@ -235,7 +236,9 @@ function prime(){
 function endDrive(){
  driving=false;$('progress').hidden=true;$('drive').textContent='Prepare for drive'
 }
+let progressive,progressiveContext,progressiveTimer;
 function stopNatural(){
+ clearInterval(progressiveTimer);progressive?.close();progressive=null;progressiveContext?.close().catch(()=>{});progressiveContext=null;
  stream?.close();stream=null;silence()
  if(driving){release();endDrive()}
  note('');$('listen').textContent='Try voice'
@@ -263,6 +266,7 @@ async function playReady(token){
  }
 }
 async function narrate(text,preview){
+ if(!preview&&$('progressiveMode').checked)return startProgressive();
  const token=++serial
  running=!preview;previewing=preview;render()
  prime()
@@ -294,6 +298,21 @@ async function narrate(text,preview){
   failed:naturalFailure
  })
  stream.start()
+}
+async function startProgressive(){
+ const token=++serial;running=true;render();note('Preparing progressive audio…');
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)throw Error('Web Audio unavailable');
+  const context=new Audio();progressiveContext=context;await context.resume();
+  if(token!==serial)return;
+  const session=createSession({context,passages:parts,transform,voice:$('naturalVoice').value,workers:+$('workerLimit').value,rate:+$('rate').value,
+   onEnded:()=>{if(token===serial){stop();at=0;render();say('Finished reading.')}},
+   onError:e=>{if(token===serial){stop();note('Progressive playback failed: '+e.message+'. Uncheck experimental playback to use the existing player.')}}});
+  progressive=session;
+  progressiveTimer=setInterval(()=>{if(token!==serial)return;const p=session.position();if(p&&p.source!==at){at=p.source;render()}note('Progressive buffer · '+Math.round(session.ahead())+' seconds')},500);
+  await session.start(session.plan.indexForSource(at)??0);
+ }catch(e){if(token===serial){stop();note('Progressive playback unavailable: '+e.message)}}
 }
 function offer(chunks,first,last){
  const url=URL.createObjectURL(wav(new Blob(chunks)))
@@ -328,6 +347,8 @@ function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
 function setupNatural(){
+ $('progressiveMode').onchange=()=>{stop();$('progressiveOptions').hidden=!$('progressiveMode').checked};
+ $('workerLimit').onchange=()=>{if(progressive)go(at)};
  if(['4','12','25','50','120'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
  $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
@@ -355,7 +376,7 @@ $('prev').onclick=()=>go(sections[Math.max(0,section()-1)].start)
 $('next').onclick=()=>go(sections[section()+1].start)
 $('seek').onchange=e=>go(+e.target.value)
 $('voice').onchange=()=>{const v=voices[+$('voice').value];prefs.voice=v?.voiceURI||v?.name;savePrefs();go(at)}
-$('rate').onchange=()=>{prefs.rate=$('rate').value;savePrefs();if(natural()){player.playbackRate=+$('rate').value;stream?.update()}else go(at)}
+$('rate').onchange=()=>{prefs.rate=$('rate').value;savePrefs();if(progressive){go(at)}else if(natural()){player.playbackRate=+$('rate').value;stream?.update()}else go(at)}
 function skip(dir){
  let words=75*Number($('rate').value),i=at
  while(words>0&&parts[i+dir]){if(dir<0)i--;words-=parts[i].split(/\s+/).length;if(dir>0)i++}

@@ -83,8 +83,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  // Isolate media handoff from device-dependent inference. Use real cached
  // Kokoro audio repeatedly to cross two full 25 s boundaries.
  const handoffs=await page.evaluate(async()=>{
-  const {rolling}=await import('./rolling.js?v=15')
-  const {wav}=await import('./natural.js?v=15')
+  const {rolling}=await import('./rolling.js?v=16')
+  const {wav}=await import('./natural.js?v=16')
   const clip=(await (await fetch(document.querySelector('#downloads a').href)).blob()).slice(44)
   const count=Math.ceil(65*48000/clip.size)
   const players=[new Audio(),new Audio()]

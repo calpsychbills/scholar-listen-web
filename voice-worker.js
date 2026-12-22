@@ -1,3 +1,4 @@
+import {trimEdges} from './web/acoustics.js'
 import {speechPieces} from './web/phrasing.js'
 import {KokoroTTS,env} from 'kokoro-js'
 import {env as hf} from '@huggingface/transformers'
@@ -24,7 +25,7 @@ async function generate({id,text,voice}){
    if(result.sampling_rate!==24000||!result.audio?.length)throw Error('Missing 24 kHz audio')
    const pcm=new Int16Array(result.audio.length)
    for(let i=0;i<pcm.length;i++)pcm[i]=32767*Math.max(-1,Math.min(1,result.audio[i]))
-   buffers.push(pcm.buffer)
+   buffers.push(trimEdges(pcm).buffer)
   }
   if(!buffers.length)throw Error('Empty speech')
   postMessage({id,buffers},buffers)

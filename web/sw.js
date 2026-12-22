@@ -1,5 +1,5 @@
-const prefix='scholarlisten-app-',version=prefix+'15a'
-const files=['./','index.html','reader.js?v=1.5','rolling.js?v=15','natural.js?v=15','science.js?v=1.1','sections.js?v=1.2','phrasing.js?v=15','mark.svg','icon.png','app.webmanifest']
+const prefix='scholarlisten-app-',version=prefix+'16a'
+const files=['./','index.html','reader.js?v=1.6','rolling.js?v=16','natural.js?v=16','science.js?v=1.1','sections.js?v=1.2','phrasing.js?v=16','mark.svg','icon.png','app.webmanifest']
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)

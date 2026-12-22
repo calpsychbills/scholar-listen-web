@@ -1,7 +1,7 @@
 name: Build and publish ScholarListen
 on:
   push:
-    branches: [main, feature/natural-voice, feature/rolling-audio, feature/continuous]
+    branches: [main, feature/natural-voice, feature/rolling-audio, feature/continuous, feature/acoustic-diagnostics]
   workflow_dispatch:
 concurrency:
   group: scholarlisten-reader
@@ -37,6 +37,7 @@ jobs:
           mkdir -p _site
           cp -R web _site/scholar-listen-web
           python3 -m http.server 8080 --directory _site &
+          node --experimental-default-type=module -e "import('./web/acoustics.js').then(({trimEdges})=>{const p=new Int16Array(24000);p.fill(1000,8000,16000);if(trimEdges(p).length!==12800)throw Error('Trim failed');if(trimEdges(new Int16Array(100)).length!==100)throw Error('Silence failed')})"
           node web-test.cjs
           node kokoro-test.cjs
       - uses: actions/upload-pages-artifact@v4

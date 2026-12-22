@@ -1,6 +1,6 @@
-import {reflow} from './phrasing.js?v=15'
-import {rolling} from './rolling.js?v=15'
-import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=15'
+import {reflow} from './phrasing.js?v=16'
+import {rolling} from './rolling.js?v=16'
+import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=16'
 import {detect} from './sections.js?v=1.2'
 import {pronunciation} from './science.js?v=1.1'
 const $=id=>document.getElementById(id), say=m=>$('status').textContent=m
@@ -328,7 +328,7 @@ function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
 function setupNatural(){
- if(['4','12','25','50'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
+ if(['4','12','25','50','120'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
  $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
  if(Array.from($('naturalVoice').options).some(o=>o.value===prefs.naturalVoice))$('naturalVoice').value=prefs.naturalVoice

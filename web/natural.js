@@ -8,7 +8,7 @@ export function release(){
 }
 function generate(text,voice,status){
  if(!worker){
-  worker=new Worker(new URL('kokoro-worker.js?v=15',import.meta.url),{type:'module'})
+  worker=new Worker(new URL('kokoro-worker.js?v=16',import.meta.url),{type:'module'})
   worker.onerror=release
   worker.onmessage=({data})=>{
    if(data.status){jobs.values().next().value?.status(data.status);return}

@@ -1,7 +1,7 @@
 name: Build and publish ScholarListen
 on:
   push:
-    branches: [main, feature/natural-voice]
+    branches: [main, feature/natural-voice, feature/rolling-audio]
   workflow_dispatch:
 concurrency:
   group: scholarlisten-reader

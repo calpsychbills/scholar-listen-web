@@ -61,3 +61,34 @@ export async function synthesize(doc,index,text,voice,status,save=false){
  if(save)await audioDB('readwrite',s=>s.put({text,pcm},key))
  return pcm
 }
+
+// Short-lived reuse across pause, rewind and seek. Drop audio on document
+// changes. A cache hit must match both the voice and transformed passage.
+const recent=new Map()
+let recentSize=0
+export function forgetRecent(){
+ recent.clear()
+ recentSize=0
+}
+export function bufferedPCM(doc,index,text,voice,progress){
+ const key=JSON.stringify([doc,index,text,voice])
+ let entry=recent.get(key)
+ if(entry)return entry.promise
+ entry={}
+ entry.promise=synthesize(doc,index,text,voice,progress).then(pcm=>{
+  if(recent.get(key)===entry){
+   entry.size=pcm.size
+   recentSize+=pcm.size
+   for(const [id,old] of recent){
+    if(recentSize<=12*1024*1024&&recent.size<=160)break
+    if(old.size){recent.delete(id);recentSize-=old.size}
+   }
+  }
+  return pcm
+ },error=>{
+  if(recent.get(key)===entry)recent.delete(key)
+  throw error
+ })
+ recent.set(key,entry)
+ return entry.promise
+}

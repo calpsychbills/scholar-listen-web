@@ -1,4 +1,5 @@
-import {wav,synthesize,release,clearAudio} from './natural.js?v=13'
+import {rolling} from './rolling.js?v=14'
+import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=14'
 import {detect} from './sections.js?v=1.2'
 import {pronunciation} from './science.js?v=1.1'
 const $=id=>document.getElementById(id), say=m=>$('status').textContent=m
@@ -28,7 +29,7 @@ function library(){
 }
 let automatic=[],edits={},pages=[]
 function openDoc(d){
- stop();clearLinks();current=d;parts=[];automatic=[];pages=[]
+ stop();clearLinks();forgetRecent();current=d;parts=[];automatic=[];pages=[]
  const lines=d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  const detected=detect(lines,d.layout)
  let saved=d.pos||0,oldIndex=0
@@ -146,7 +147,7 @@ function rebuild(){
  row.append(label,button('Edit',()=>{
  $('term').value=term;$('spoken').value=value;$('spoken').focus()
  }),button('Remove',()=>{
- if(driving)stop();prefs.entries.splice(i,1);rebuild();if(savePrefs())$('studioMsg').textContent='Removed '+term
+ if(driving)stop();prefs.entries.splice(i,1);rebuild();if(stream)go(at);if(savePrefs())$('studioMsg').textContent='Removed '+term
  }))
  $('rules').append(row)
  })
@@ -178,12 +179,12 @@ function setupStudio(){
  if(i<0&&prefs.entries.length>=200)return report('Remove a correction before adding more than 200.')
  if(i<0)prefs.entries.push([term,value]);else prefs.entries[i]=[term,value]
  e.target.reset();if(previewing||driving)stop()
- rebuild();if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
+ rebuild();if(stream)go(at);if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
  }
 }
 const player=new Audio()
 player.id='kokoroPlayer';player.hidden=true;document.body.append(player)
-let audioURL,driving=false,ahead,readyLinks=[]
+let audioURL,driving=false,stream,readyLinks=[]
 const natural=()=>$('engine').value==='kokoro'
 const note=msg=>$('note').textContent=msg
 function silence(){
@@ -208,7 +209,7 @@ function endDrive(){
  driving=false;$('progress').hidden=true;$('drive').textContent='Prepare for drive'
 }
 function stopNatural(){
- silence();ahead=null
+ stream?.close();stream=null;silence()
  if(driving){release();endDrive()}
  note('');$('listen').textContent='Try voice'
 }
@@ -225,7 +226,7 @@ async function playReady(token){
  try{
   player.playbackRate=+$('rate').value
   await player.play()
-  if(token===serial){$('retry').hidden=true;note(previewing?'Voice preview':'Playing · '+$('naturalVoice').selectedOptions[0].text)}
+  if(token===serial){$('retry').hidden=true;if(previewing)note('Voice preview')}
  }catch(error){
   if(token!==serial)return
   if(error.name!=='NotAllowedError')return naturalFailure(error)
@@ -236,27 +237,31 @@ async function playReady(token){
 async function narrate(text,preview){
  const token=++serial
  running=!preview;previewing=preview;render()
- if(preview){$('preview').textContent='Stop preview';$('listen').textContent='Stop preview'}
  prime()
- note('Preparing speech…')
- const line=transform(text)
- try{
-  const hit=!preview&&ahead?.i===at&&ahead.text===line?ahead.pcm:null
-  ahead=null
-  const pcm=await hit||await makePCM(preview?-1:at,line,token)
-  if(token!==serial)return
-  assign(wav(pcm))
-  player.onended=()=>{
+ if(preview){
+  $('preview').textContent='Stop preview';$('listen').textContent='Stop preview'
+  note('Preparing speech…')
+  try{
+   const pcm=await makePCM(-1,transform(text),token)
    if(token!==serial)return
-   if(preview)return stop()
-   if(at+1<parts.length){at++;read()}else{stop();at=0;render();say('Finished reading.')}
-  }
-  await playReady(token)
-  if(token===serial&&!preview&&at+1<parts.length){
-   const next=transform(parts[at+1])
-   ahead={i:at+1,text:next,pcm:makePCM(at+1,next,token).catch(()=>null)}
-  }
- }catch(error){if(token===serial)naturalFailure(error)}
+   assign(wav(pcm))
+   player.onended=()=>{if(token===serial)stop()}
+   await playReady(token)
+  }catch(error){if(token===serial)naturalFailure(error)}
+  return
+ }
+ const doc=current.id,voice=$('naturalVoice').value
+ stream=rolling({
+  player,start:at,count:parts.length,
+  rate:()=>Number($('rate').value),target:()=>Number($('bufferGoal').value),
+  generate:(i,msg)=>bufferedPCM(doc,i,transform(parts[i]),voice,msg),
+  position:i=>{if(token===serial&&i!==at){at=i;render()}},
+  status:msg=>{if(token===serial&&$('retry').hidden)note(msg)},
+  play:pcm=>{assign(wav(pcm));playReady(token)},
+  finished:()=>{stop();at=0;render();say('Finished reading.')},
+  failed:naturalFailure
+ })
+ stream.start()
 }
 function offer(chunks,first,last){
  const url=URL.createObjectURL(wav(new Blob(chunks)))
@@ -291,18 +296,20 @@ function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
 function setupNatural(){
+ if(['4','12','25'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
+ $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
  if(Array.from($('naturalVoice').options).some(o=>o.value===prefs.naturalVoice))$('naturalVoice').value=prefs.naturalVoice
  showEngine()
  $('engine').onchange=$('naturalVoice').onchange=()=>{
-  stop();clearLinks();showEngine()
+  stop();clearLinks();forgetRecent();showEngine()
   if(!natural())release()
   prefs.engine=$('engine').value;prefs.naturalVoice=$('naturalVoice').value;savePrefs()
  }
  $('listen').onclick=()=>$('preview').click()
  $('drive').onclick=drive
  $('clearAudio').onclick=async()=>{
-  stop();clearLinks()
+  stop();clearLinks();forgetRecent()
   try{await clearAudio(current.id);note('Saved audio removed.')}catch{note('Could not clear saved audio.')}
  }
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
@@ -316,7 +323,7 @@ $('prev').onclick=()=>go(sections[Math.max(0,section()-1)].start)
 $('next').onclick=()=>go(sections[section()+1].start)
 $('seek').onchange=e=>go(+e.target.value)
 $('voice').onchange=()=>{const v=voices[+$('voice').value];prefs.voice=v?.voiceURI||v?.name;savePrefs();go(at)}
-$('rate').onchange=()=>{prefs.rate=$('rate').value;savePrefs();if(natural())player.playbackRate=+$('rate').value;else go(at)}
+$('rate').onchange=()=>{prefs.rate=$('rate').value;savePrefs();if(natural()){player.playbackRate=+$('rate').value;stream?.update()}else go(at)}
 function skip(dir){
  let words=75*Number($('rate').value),i=at
  while(words>0&&parts[i+dir]){if(dir<0)i--;words-=parts[i].split(/\s+/).length;if(dir>0)i++}

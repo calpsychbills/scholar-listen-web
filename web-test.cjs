@@ -11,7 +11,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text}}})
  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[{name:'Local',lang:'en-US',localService:true}],addEventListener(){},cancel(){},speak(u){window.spoken=u.text}}})
  })
- const url='http://localhost:8080/scholar-listen-web/'
+ const url=process.env.SCHOLAR_URL || 'http://localhost:8080/scholar-listen-web/'
  await page.goto(url)
  await page.click('#play')
  assert.equal(await page.evaluate(()=>window.spoken),'Introduction')

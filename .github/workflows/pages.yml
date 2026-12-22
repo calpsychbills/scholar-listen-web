@@ -45,3 +45,32 @@ jobs:
       - name: Publish to GitHub Pages
         uses: actions/deploy-pages@v4
         id: deployment
+  verify:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      SCHOLAR_URL: https://calpsychbills.github.io/scholar-listen-web/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the public reader and PDF support in a mobile-sized browser
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium --only-shell
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 10 "$SCHOLAR_URL" -o /tmp/live.html && cmp -s /tmp/live.html web/index.html; then
+              echo "Public reader HTML matches build"
+              break
+            fi
+            sleep 5
+          done
+          cmp /tmp/live.html web/index.html
+          curl -fsSL "${SCHOLAR_URL}app.webmanifest" | cmp - web/app.webmanifest
+          curl -fsSL "${SCHOLAR_URL}icon.png" -o /tmp/icon.png
+          file /tmp/icon.png | grep 'PNG image data'
+          node web-test.cjs

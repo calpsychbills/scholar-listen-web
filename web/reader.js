@@ -30,16 +30,27 @@ function openDoc(d){
  stop();current=d;parts=[];automatic=[];pages=[]
  const lines=d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  const detected=detect(lines,d.layout)
+ let saved=d.pos||0,oldIndex=0
+ let legacy=d.legacy
+
  try{edits=JSON.parse(localStorage.getItem('sections:'+d.id)||'{}')||{}}catch{edits={}}
  lines.forEach((line,i)=>{
   if(detected[i])automatic.push({...detected[i],start:parts.length})
-  for(const sentence of line.split(/(?<=[.!?])\s+/)){
+  const sentences=line.split(/(?<=[.!?])\s+/)
+  // Older readers counted a heading number as a separate saved passage.
+  if(detected[i]&&sentences.length>1&&/^(?:\d{1,2}|[IVXLCDM]{1,6})\.$/.test(sentences[0])){
+   if(legacy&&d.pos>oldIndex)saved--
+   sentences.splice(0,2,sentences[0]+' '+sentences[1])
+   oldIndex++
+  }
+  for(const sentence of sentences){
    for(const chunk of sentence.match(/.{1,175}(?:\s+|$)|.{1,175}/gu)||[]){
-    parts.push(chunk.trim());pages.push(d.layout?.[i]?.page)
+    oldIndex++;parts.push(chunk.trim());pages.push(d.layout?.[i]?.page)
    }
   }
  })
- at=Math.min(parts.length-1,d.pos||0)
+ at=Math.max(0,Math.min(parts.length-1,saved))
+ delete d.legacy;delete d.pos
  $('kind').textContent=d.type+' · Now reading';$('name').textContent=d.title
  $('seek').max=parts.length-1;rebuildSections()
 }
@@ -88,7 +99,7 @@ function render(){
  Array.from($('chapters').children).forEach((b,j)=>b.classList.toggle('active',i===j))
  if(current.pos!==at){
  current.pos=at
- try{localStorage.setItem('pos:'+current.id,at)}catch{}
+ try{localStorage.setItem('pos12:'+current.id,at)}catch{}
  }
 }
 function stop(){serial++;previewing=false;$('preview').textContent='Preview voice';running=false;speech?.cancel();$('play').textContent='Play'}
@@ -247,6 +258,6 @@ request.onerror=()=>say('Local storage is unavailable.')
 request.onsuccess=async()=>{
  db=request.result
  docs=await transact('readonly',s=>s.getAll())
- for(const d of docs){try{d.pos=Number(localStorage.getItem('pos:'+d.id))||0}catch{}}
+ for(const d of docs){try{const v=localStorage.getItem('pos12:'+d.id);d.legacy=v===null;d.pos=Number(v??localStorage.getItem('pos:'+d.id))||0}catch{}}
  library()
 }

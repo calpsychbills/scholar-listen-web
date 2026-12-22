@@ -50,4 +50,5 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  await action('store','Stored')
  assert.equal(await page.evaluate(()=>window.calls),calls)
  console.log('Store, archive, restore, transfer, playback and isolated deletion passed')
+ await require('./paper-test.cjs')(browser)
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

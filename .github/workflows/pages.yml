@@ -49,6 +49,7 @@ jobs:
           node --experimental-default-type=module timeline-test.mjs
           node --experimental-default-type=module archive-test.mjs
           node --experimental-default-type=module compiler-test.mjs
+          node --experimental-default-type=module session-test.mjs
           node web-test.cjs
           node kokoro-test.cjs
       - uses: actions/upload-pages-artifact@v4

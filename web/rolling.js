@@ -1,78 +1,89 @@
-// One synthesis worker continuously feeds a bounded queue. Each PCM block
-// contains several passages, with sample-accurate offsets for the reading UI.
-const bytesPerSecond=48000
-export function rolling({player,start,count,rate,target,generate,play,position,status,finished,failed}){
- let next=start,block=null,buffered=0,busy=false,closed=false,started=false
+// One local synthesizer fills a PCM queue. The second player decodes the
+// upcoming block while the first plays, keeping memory use bounded.
+export function rolling({start,count,rate,target,generate,stage,play,position,status,finished,failed}){
  const ready=[]
- const valid=()=>!closed
- function available(){
-  return buffered+(block?Math.max(0,block.duration-player.currentTime):0)
+ let next=start,active,standby,seconds=0,busy=false,closed=false,started=false
+ const goal=()=>Math.min(25,target())*rate()
+ function remaining(){
+  return active?Math.max(0,active.duration-active.audio.currentTime):0
  }
+ function total(){return remaining()+(standby?.duration||0)+seconds}
  function describe(){
-  if(!valid())return
-  const seconds=Math.floor(available()/rate())
-  if(block)status('Playing · '+seconds+'s buffered'+(next===count?' · Fully buffered':''))
-  else status((started?'Refilling':'Buffering')+' · '+seconds+'s ready')
+  if(closed)return
+  const time=n=>Math.floor(n/rate())+'s'
+  if(active){
+   const ahead=(standby?.duration||0)+seconds
+   status('Playing · '+time(remaining())+' left in block · '+time(ahead)+' ahead'+(next===count?' · All ready':''))
+  }else status((started?'Refilling':'Buffering')+' · '+time(total())+' ready')
  }
- function advance(){
-  if(!valid()||!block)return
-  const elapsed=player.currentTime
-  const entry=block.items.findLast(item=>elapsed>=item.offset)
-  if(entry)position(entry.i)
+ function tick(){
+  if(closed||!active)return
+  const item=active.items.findLast(x=>x.offset<=active.audio.currentTime)
+  if(item)position(item.i)
+  pump()
+ }
+ function prepare(force){
+  if(standby||!ready.length)return
+  const threshold=goal()
+  if(!force&&next<count&&seconds<threshold&&ready.length<32)return
+  let duration=0
+  const items=[]
+  while(ready.length&&duration<threshold){
+   const item=ready.shift()
+   items.push({...item,offset:duration})
+   duration+=item.pcm.size/48000
+  }
+  seconds=Math.max(0,seconds-duration)
+  const audio=stage(new Blob(items.map(x=>x.pcm)),active?.audio)
+  standby={duration,items,audio}
+ }
+ function handoff(){
+  if(closed||!active)return
+  const last=active.items.at(-1).i
+  active.audio.onended=null
+  active.audio.ontimeupdate=null
+  active=null
+  if(last+1===count){finished();return}
+  position(last+1)
+  pump()
+ }
+ function pump(){
+  if(closed)return
+  // If the phone is falling behind, stage a partial block before the end.
+  prepare(started&&remaining()<1.2*rate())
+  const doubled=target()===50
+  if(!active&&standby&&(started||!doubled||seconds>=goal()||next===count||ready.length>=32)){
+   started=true;active=standby;standby=null
+   position(active.items[0].i)
+   active.audio.ontimeupdate=tick
+   active.audio.onended=handoff
+   play(active.audio)
+   prepare(false)
+  }
   describe()
   fill()
  }
- function launch(handoff=false){
-  if(!valid()||block||!ready.length)return
-  const goal=target()*rate()
-  // Play even a partial block at handoff instead of waiting in silence.
-  if(!handoff&&buffered<goal&&next<count&&ready.length<32)return
-  let duration=0
-  const items=[]
-  // Never split a passage at the boundary. Prefer longer blocks once warm.
-  const limit=started?Math.max(30,goal):goal
-  while(ready.length&&duration<limit){
-   const item=ready.shift()
-   items.push({...item,offset:duration})
-   duration+=item.pcm.size/bytesPerSecond
-  }
-  buffered=Math.max(0,buffered-duration)
-  block={items,duration}
-  started=true
-  position(items[0].i)
-  player.ontimeupdate=advance
-  player.onended=()=>{
-   if(!valid()||!block)return
-   const last=block.items.at(-1).i
-   block=null
-   if(last+1===count){finished();return}
-   position(last+1)
-   launch(true)
-   describe()
-   fill()
-  }
-  play(new Blob(items.map(x=>x.pcm)))
-  describe()
- }
  async function fill(){
-  if(!valid()||busy)return
+  if(closed||busy)return
   busy=true
   try{
-   while(valid()&&next<count&&ready.length<64&&available()<Math.max(75,3*target())*rate()){
+   while(!closed&&next<count&&ready.length<64&&total()<75*rate()){
     const i=next
-    const pcm=await generate(i,msg=>{if(valid()&&!block&&!ready.length)status(msg)})
-    if(!valid())return
+    const pcm=await generate(i,msg=>{if(!closed&&!active&&!standby&&!ready.length)status(msg)})
+    if(closed)return
     if(!pcm.size)throw Error('Empty audio')
-    next++;ready.push({i,pcm});buffered+=pcm.size/bytesPerSecond
-    launch()
-    describe()
+    next++;ready.push({i,pcm});seconds+=pcm.size/48000
+    pump()
    }
-  }catch(error){if(valid())failed(error)}
+  }catch(error){if(!closed)failed(error)}
   finally{busy=false}
  }
  return {
-  start(){describe();fill()},
-  update(){launch();advance();fill()},
-  close(){closed=true;player.onended=null;player.ontimeupdate=null;ready.length=0;block=null}
+  start:pump,update:pump,
+  close(){
+   closed=true
+   for(const b of [active,standby])if(b){b.audio.onended=null;b.audio.ontimeupdate=null}
+   ready.length=0;active=null;standby=null
+  }
  }
 }

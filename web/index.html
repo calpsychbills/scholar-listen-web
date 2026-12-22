@@ -25,8 +25,8 @@
 <option value="af_heart">Heart · US</option><option value="af_bella">Bella · US</option><option value="am_michael">Michael · US</option><option value="am_fenrir">Fenrir · US</option><option value="bf_emma">Emma · UK</option><option value="bm_george">George · UK</option>
 </select>
 <label for="bufferGoal" style="display:block;margin-top:12px">Audio buffer</label>
-<select id="bufferGoal" style="width:100%"><option value="4">Quick start · 4 seconds</option><option selected value="12">Balanced · 12 seconds</option><option value="25">Longer buffer · 25 seconds</option></select>
-<p>Choose how much audio to prepare before starting. Kokoro keeps reading ahead during playback. For frequent pauses, try a longer buffer or Prepare for drive.</p>
+<select id="bufferGoal" style="width:100%"><option value="4">Quick start · 4 seconds</option><option selected value="12">Balanced · 12 seconds</option><option value="25">Longer buffer · 25 seconds</option><option value="50">Double buffer · 25 + 25 seconds</option></select>
+<p>Double buffer prepares two blocks before starting, then loads the next while you listen. Times refer to audio length. If your device falls behind, use Prepare for drive.</p>
 <p>First play downloads about 120 MB over the internet. Use Wi-Fi. Your text stays on this device.</p>
 <div class="row"><button id="listen">Try voice</button><button id="drive">Prepare for drive</button></div>
 <p id="note" role="status"></p><progress id="progress" hidden></progress>
@@ -61,5 +61,5 @@
 <div id="chapters"></div></details>
 <details open><summary>My library <span id="saved"></span></summary><div id="list"></div></details>
 <details><summary>Install &amp; listening tips</summary><p>On iPhone, open in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown. Add your papers after installation.</p><p>Use PDFs with selectable text. Check the reading order on columns. Scans need OCR first. Skips estimate time from word counts. Pause resumes at the beginning of the current passage. Test locked-screen playback while parked.</p></details>
-<footer>Web 1.4 · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Kokoro downloads model and voice files from Hugging Face. <a href="notices.txt">Credits</a>. Share app sends just the link.</footer>
-</main><script type="module" src="reader.js?v=1.4"></script></html>
+<footer>Web 1.5 · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Kokoro downloads model and voice files from Hugging Face. <a href="notices.txt">Credits</a>. Share app sends just the link.</footer>
+</main><script type="module" src="reader.js?v=1.5"></script></html>

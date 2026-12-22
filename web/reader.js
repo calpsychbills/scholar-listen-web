@@ -1,5 +1,6 @@
-import {rolling} from './rolling.js?v=14'
-import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=14'
+import {reflow} from './phrasing.js?v=15'
+import {rolling} from './rolling.js?v=15'
+import {wav,synthesize,release,clearAudio,bufferedPCM,forgetRecent} from './natural.js?v=15'
 import {detect} from './sections.js?v=1.2'
 import {pronunciation} from './science.js?v=1.1'
 const $=id=>document.getElementById(id), say=m=>$('status').textContent=m
@@ -27,16 +28,26 @@ function library(){
  $('list').append(row)
  }
 }
-let automatic=[],edits={},pages=[]
+let automatic=[],edits={},pages=[],phrases=[]
 function openDoc(d){
  stop();clearLinks();forgetRecent();current=d;parts=[];automatic=[];pages=[]
  const lines=d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  const detected=detect(lines,d.layout)
+ const barriers=new Set(),lineStarts=new Set()
+ const blankBefore=new Set()
+ let n=0,blank=false
+ for(const row of d.text.split(/\r?\n/)){
+  if(!row.trim()){blank=true;continue}
+  if(blank)blankBefore.add(n)
+  n++;blank=false
+ }
  let saved=d.pos||0,oldIndex=0
  let legacy=d.legacy
 
  try{edits=JSON.parse(localStorage.getItem('sections:'+d.id)||'{}')||{}}catch{edits={}}
  lines.forEach((line,i)=>{
+  lineStarts.add(parts.length)
+  if(detected[i]||detected[i-1]||blankBefore.has(i))barriers.add(parts.length)
   if(detected[i])automatic.push({...detected[i],start:parts.length})
   const sentences=line.split(/(?<=[.!?])\s+/)
   // Older readers counted a heading number as a separate saved passage.
@@ -51,7 +62,14 @@ function openDoc(d){
    }
   }
  })
- at=Math.max(0,Math.min(parts.length-1,saved))
+ for(const key of Object.keys(edits))barriers.add(Number(key))
+ phrases=reflow(parts,barriers,lineStarts,d.type==='PDF')
+ const indices=new Map(phrases.map((p,i)=>[p.start,i]))
+ automatic=automatic.map(h=>({...h,start:indices.get(h.start)}))
+ edits=Object.fromEntries(Object.entries(edits).filter(([k])=>indices.has(+k)).map(([k,v])=>[indices.get(+k),v]))
+ parts=phrases.map(p=>p.text)
+ pages=phrases.map(p=>pages[p.start])
+ at=Math.max(0,phrases.findLastIndex(p=>p.start<=saved))
  delete d.legacy;delete d.pos
  $('kind').textContent=d.type+' · Now reading';$('name').textContent=d.title
  $('seek').max=parts.length-1;rebuildSections()
@@ -76,7 +94,7 @@ function rebuildSections(){
  render()
 }
 function saveSections(){
- try{localStorage.setItem('sections:'+current.id,JSON.stringify(edits))}
+ try{localStorage.setItem('sections:'+current.id,JSON.stringify(Object.fromEntries(Object.entries(edits).map(([k,v])=>[phrases[+k].start,v]))))}
  catch{say('Changes apply to this visit only. Browser storage is unavailable.')}
  rebuildSections()
 }
@@ -101,7 +119,7 @@ function render(){
  Array.from($('chapters').children).forEach((b,j)=>b.classList.toggle('active',i===j))
  if(current.pos!==at){
  current.pos=at
- try{localStorage.setItem('pos12:'+current.id,at)}catch{}
+ try{localStorage.setItem('pos12:'+current.id,phrases[at].start)}catch{}
  }
 }
 function stop(){serial++;stopNatural();previewing=false;$('preview').textContent='Preview voice';running=false;speech?.cancel();$('play').textContent='Play'}
@@ -182,28 +200,37 @@ function setupStudio(){
  rebuild();if(stream)go(at);if(savePrefs())$('studioMsg').textContent='Saved '+term+'. Applies from the next passage.'
  }
 }
-const player=new Audio()
-player.id='kokoroPlayer';player.hidden=true;document.body.append(player)
-let audioURL,driving=false,stream,readyLinks=[]
+const decks=[new Audio(),new Audio()]
+for(const deck of decks){deck.hidden=true;deck.preload='auto';deck.className='speechDeck';document.body.append(deck)}
+let player=decks[0]
+player.id='kokoroPlayer'
+let driving=false,stream,readyLinks=[]
 const natural=()=>$('engine').value==='kokoro'
 const note=msg=>$('note').textContent=msg
+function unload(deck){
+ deck.onended=null;deck.ontimeupdate=null;deck.pause();deck.removeAttribute('src')
+ if(deck.url)URL.revokeObjectURL(deck.url)
+ deck.url=null
+}
 function silence(){
- player.onended=null;player.pause();player.removeAttribute('src')
- if(audioURL)URL.revokeObjectURL(audioURL)
- audioURL=null;$('retry').hidden=true
+ decks.forEach(unload)
+ $('retry').hidden=true
 }
 function clearLinks(){
  readyLinks.forEach(url=>URL.revokeObjectURL(url));readyLinks=[]
  $('downloads').replaceChildren()
 }
-function assign(blob){
- if(audioURL)URL.revokeObjectURL(audioURL)
- audioURL=URL.createObjectURL(blob);player.src=audioURL
+function assign(blob,deck=player){
+ unload(deck)
+ deck.url=URL.createObjectURL(blob);deck.src=deck.url
+ return deck
 }
 function prime(){
- if(!natural()||!navigator.userActivation?.isActive||audioURL)return
- assign(wav(new Blob([new Int16Array(1200)])))
- player.play().catch(()=>{})
+ if(!natural()||!navigator.userActivation?.isActive)return
+ for(const deck of decks){
+  assign(wav(new Blob([new Int16Array(1200)])),deck)
+  deck.play().catch(()=>{})
+ }
 }
 function endDrive(){
  driving=false;$('progress').hidden=true;$('drive').textContent='Prepare for drive'
@@ -220,7 +247,8 @@ function naturalFailure(error){
 }
 function makePCM(i,text,token,save=false){
  const voice=$('naturalVoice').value
- return synthesize(current.id,i,text,voice,msg=>{if(token===serial&&!save)note(msg)},save)
+ const phrase=phrases[i]
+ return synthesize(current.id,phrase?.start??i,text,voice,msg=>{if(token===serial&&!save)note(msg)},save,phrase?.fragments.map(transform))
 }
 async function playReady(token){
  try{
@@ -252,12 +280,16 @@ async function narrate(text,preview){
  }
  const doc=current.id,voice=$('naturalVoice').value
  stream=rolling({
-  player,start:at,count:parts.length,
+  start:at,count:parts.length,
   rate:()=>Number($('rate').value),target:()=>Number($('bufferGoal').value),
-  generate:(i,msg)=>bufferedPCM(doc,i,transform(parts[i]),voice,msg),
+  generate:(i,msg)=>bufferedPCM(doc,phrases[i].start,transform(parts[i]),voice,msg,phrases[i].fragments.map(transform)),
   position:i=>{if(token===serial&&i!==at){at=i;render()}},
   status:msg=>{if(token===serial&&$('retry').hidden)note(msg)},
-  play:pcm=>{assign(wav(pcm));playReady(token)},
+  stage:(pcm,active)=>assign(wav(pcm),active?decks.find(d=>d!==active):player),
+  play:deck=>{
+   player.removeAttribute('id');player=deck;player.id='kokoroPlayer'
+   playReady(token)
+  },
   finished:()=>{stop();at=0;render();say('Finished reading.')},
   failed:naturalFailure
  })
@@ -296,7 +328,7 @@ function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
 function setupNatural(){
- if(['4','12','25'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
+ if(['4','12','25','50'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
  $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
  if(Array.from($('naturalVoice').options).some(o=>o.value===prefs.naturalVoice))$('naturalVoice').value=prefs.naturalVoice

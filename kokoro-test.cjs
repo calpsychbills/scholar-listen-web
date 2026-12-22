@@ -42,11 +42,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  await page.evaluate(()=>{
   window.watch?.disconnect()
   window.metrics={start:performance.now(),starts:[],ends:[],passages:[]}
-  const audio=document.querySelector('#kokoroPlayer')
-  if(!window.measuring){window.measuring=true
+  const decks=document.querySelectorAll('.speechDeck')
+  if(!window.measuring){window.measuring=true;for(const audio of decks){
   audio.addEventListener('playing',()=>{if(audio.duration>0.2)metrics.starts.push(performance.now())})
   audio.addEventListener('ended',()=>{if(audio.duration>0.2)metrics.ends.push(performance.now())})
-  }
+  }}
   window.watch=new MutationObserver(()=>metrics.passages.push(document.querySelector('#excerpt').textContent))
   window.watch.observe(document.querySelector('#excerpt'),{childList:true})
  })
@@ -80,6 +80,43 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  })
  assert(stats[0]==='RIFF'&&stats[1]>4800&&stats[2])
  console.log('Non-silent WAV verified',stats)
+ // Isolate media handoff from device-dependent inference. Use real cached
+ // Kokoro audio repeatedly to cross two full 25 s boundaries.
+ const handoffs=await page.evaluate(async()=>{
+  const {rolling}=await import('./rolling.js?v=15')
+  const {wav}=await import('./natural.js?v=15')
+  const clip=(await (await fetch(document.querySelector('#downloads a').href)).blob()).slice(44)
+  const count=Math.ceil(65*48000/clip.size)
+  const players=[new Audio(),new Audio()]
+  const starts=[],ends=[],ready=[],order=[],staged=[]
+  let generated=0
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Long playback stalled')),110000)
+   for(const a of players){
+    a.preload='auto'
+    a.addEventListener('playing',()=>starts.push(performance.now()))
+    a.addEventListener('ended',()=>ends.push(performance.now()))
+   }
+   const r=rolling({start:0,count,target:()=>50,rate:()=>1,
+    generate:async()=>{generated++;return clip},
+    stage:(pcm,active)=>{
+     const a=players.find(x=>x!==active)
+     if(a.src)URL.revokeObjectURL(a.src)
+     a.src=URL.createObjectURL(wav(pcm))
+     staged.push(pcm.size/48000)
+     return a
+    },
+    play:a=>{order.push(players.indexOf(a));ready.push(generated*clip.size/48000);a.play().catch(reject)},
+    position:()=>{},status:()=>{},failed:reject,
+    finished:()=>{clearTimeout(timer);r.close();resolve({order,ready,staged,gaps:starts.slice(1).map((v,i)=>Math.round(v-ends[i]))})}
+   })
+   r.start()
+  })
+ })
+ console.log('Prepared 65 second double buffer',JSON.stringify(handoffs))
+ assert.deepEqual(handoffs.order,[0,1,0])
+ assert(handoffs.ready[0]>=50)
+ assert(handoffs.gaps.every(v=>v>=0&&v<1000))
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
  await page.context().setOffline(true)
  await page.reload()

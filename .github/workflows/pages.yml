@@ -1,7 +1,7 @@
 name: Build and publish ScholarListen
 on:
   push:
-    branches: [main, feature/natural-voice, feature/rolling-audio]
+    branches: [main, feature/natural-voice, feature/rolling-audio, feature/continuous]
   workflow_dispatch:
 concurrency:
   group: scholarlisten-reader
@@ -70,7 +70,7 @@ jobs:
   verify:
     needs: deploy
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 10
     env:
       SCHOLAR_URL: https://calpsychbills.github.io/scholar-listen-web/
     steps:

@@ -8,7 +8,7 @@ export function release(){
 }
 function generate(text,voice,status){
  if(!worker){
-  worker=new Worker(new URL('kokoro-worker.js?v=13',import.meta.url),{type:'module'})
+  worker=new Worker(new URL('kokoro-worker.js?v=15',import.meta.url),{type:'module'})
   worker.onerror=release
   worker.onmessage=({data})=>{
    if(data.status){jobs.values().next().value?.status(data.status);return}
@@ -51,11 +51,21 @@ export async function clearAudio(doc){
  const range=IDBKeyRange.bound([doc],[doc,[]])
  await audioDB('readwrite',s=>s.delete(range))
 }
-export async function synthesize(doc,index,text,voice,status,save=false){
+export async function synthesize(doc,index,text,voice,status,save=false,fragments){
  const key=[doc,voice,index]
  if(index>=0){
   const hit=await audioDB('readonly',s=>s.get(key)).catch(()=>null)
   if(hit?.text===text)return hit.pcm
+  // A previous release may have prepared each wrapped line separately.
+  if(!save&&fragments?.length>1&&hit?.text===fragments[0]){
+   const saved=[hit.pcm]
+   for(let j=1;j<fragments.length;j++){
+    const part=await audioDB('readonly',s=>s.get([doc,voice,index+j])).catch(()=>null)
+    if(part?.text!==fragments[j])break
+    saved.push(part.pcm)
+   }
+   if(saved.length===fragments.length)return new Blob(saved)
+  }
  }
  const pcm=await generate(text,voice,status)
  if(save)await audioDB('readwrite',s=>s.put({text,pcm},key))
@@ -70,12 +80,12 @@ export function forgetRecent(){
  recent.clear()
  recentSize=0
 }
-export function bufferedPCM(doc,index,text,voice,progress){
+export function bufferedPCM(doc,index,text,voice,progress,fragments){
  const key=JSON.stringify([doc,index,text,voice])
  let entry=recent.get(key)
  if(entry)return entry.promise
  entry={}
- entry.promise=synthesize(doc,index,text,voice,progress).then(pcm=>{
+ entry.promise=synthesize(doc,index,text,voice,progress,false,fragments).then(pcm=>{
   if(recent.get(key)===entry){
    entry.size=pcm.size
    recentSize+=pcm.size

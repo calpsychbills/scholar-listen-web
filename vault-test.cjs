@@ -74,5 +74,8 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  assert.equal(await page.evaluate(()=>window.calls),after)
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  console.log('Library Prep selects the right title and reuses its audio')
+ if(process.env.GITHUB_REF_NAME==='feature/audio-vault'&&process.env.GITHUB_EVENT_PATH&&
+    JSON.parse(require('node:fs').readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')).head_commit?.message?.includes('[voice-bench]'))
+  await require('./voice-bench.cjs')(browser)
  await require('./paper-test.cjs')(browser)
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

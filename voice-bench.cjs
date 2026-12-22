@@ -6,7 +6,7 @@ async function benchmark(browser){
  await page.goto('http://localhost:8080/scholar-listen-web/')
  page.on('console',m=>{if(m.text().startsWith('BENCH'))console.log(m.text())})
  console.log('BENCH host',os.cpus()[0].model,os.availableParallelism(),browser.version())
- await page.evaluate(async()=>{
+ const sample=await page.evaluate(async()=>{
   const {createCompiler}=await import('./compiler.js')
   const {documentAudio}=await import('./document-audio.js')
   const {createWorkerPool}=await import('./worker-pool.js')
@@ -26,6 +26,9 @@ async function benchmark(browser){
   const log=(name,obj)=>console.log('BENCH '+name+' '+JSON.stringify(obj,(k,v)=>typeof v==='number'?+v.toFixed(3):v))
   log('device',{cores:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,voice,words:lines.join(' ').split(' ').length})
   const factory=()=>new Worker('./kokoro-worker.js?v=16',{type:'module'})
+  const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
+  const info=adapter?.info
+  log('adapter',{found:!!adapter,vendor:info?.vendor,architecture:info?.architecture,description:info?.description,fallback:info?.isFallbackAdapter})
   const cold=now(),warm=createWorkerPool({factory})
   try{await warm.submit({index:0,text:'Audio preparation begins.',voice})}finally{warm.close()}
   log('cold',{downloadAndFirst:now()-cold})
@@ -44,29 +47,15 @@ async function benchmark(browser){
     if(!audio)throw Error('Empty audio')
     events.push({index,at:now()-start,audio})
    }
-   if(!continuous){
-    const compiler=createCompiler({workers,factory:make,vault:{get:vault.get,put},onStorageError:e=>{throw e}})
-    try{await compiler.compile(segments,{voice,onBlock:({index,pcm,cached})=>{
-     if(cached)throw Error('Unexpected hit')
-     accept(index,pcm)
-    }})}finally{compiler.close()}
-   }else{
-    const pool=createWorkerPool({factory:make,size:workers})
-    const {blockKey}=await import('./compiler.js')
-    const {analyzePCM}=await import('./acoustics.js')
-    let cursor=0
-    try{
-     await Promise.all(segments.map(async(text,index)=>{
-      const key=await blockKey(text,voice)
-      if(await vault.get(key))throw Error('Unexpected hit')
-      const {pcm}=await pool.submit({index,text,voice})
-      await put(key,pcm)
-      analyzePCM(new Int16Array(await pcm.arrayBuffer()))
-      finished[index]=pcm
-      while(finished[cursor]){accept(cursor,finished[cursor]);cursor++}
-     }))
-    }finally{pool.close()}
-   }
+   const compiler=createCompiler({workers,factory:make,vault:{get:vault.get,put},onStorageError:e=>{throw e}})
+   const width=continuous?segments.length:workers
+   try{
+    for(let i=0;i<segments.length;i+=width)
+     await compiler.compile(segments.slice(i,i+width),{voice,onBlock:({index,pcm,cached})=>{
+      if(cached)throw Error('Unexpected hit')
+      accept(i+index,pcm)
+     }})
+   }finally{compiler.close()}
    const wall=now()-start
    let audio=0,minStart=0
    for(const e of events){minStart=Math.max(minStart,e.at-audio);audio+=e.audio}
@@ -78,11 +67,17 @@ async function benchmark(browser){
    log('replay',{seconds:now()-t})
    await vault.clear()
   }
-  for(const n of [1,2,3])await run(n,lines)
-  await run(2,pairs)
-  await run(2,lines,true)
+  const {planFor}=await import('./document-audio.js')
+  const plan=await planFor({id:crypto.randomUUID(),voice,spoken:lines,sections:[]})
+  if(JSON.stringify(plan.segments)!==JSON.stringify(pairs))throw Error('Unexpected speech grouping')
   await run(2,lines)
+  await run(2,plan.segments,true)
+  await run(2,lines,true)
+  await run(2,plan.segments,true)
+  await run(2,lines)
+  return lines
  })
+ await require('./piper-check.cjs')(page,sample)
  }finally{await page.close()}
 }
 module.exports=benchmark

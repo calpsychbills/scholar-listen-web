@@ -4,8 +4,8 @@ import {createCompiler} from './compiler.js';
 import {createTimeline} from './playback-timeline.js';
 import {createPrefetch} from './prefetch-manager.js';
 // Experimental foreground session. Caller supplies transformed text and resumes context.
-export function createSession({context,segments,passages,transform,segmentation,voice,workers=1,rate=1,onPolicy=()=>{},compilerOptions={},onEnded=()=>{},onGap=()=>{},onError=()=>{}}){
- const plan=passages?buildSpeechPlan(passages,{...segmentation,transform}):null;
+export function createSession({context,segments,preparedPlan,passages,transform,segmentation,voice,workers=1,rate=1,onPolicy=()=>{},compilerOptions={},onEnded=()=>{},onGap=()=>{},onError=()=>{}}){
+ const plan=preparedPlan??(passages?buildSpeechPlan(passages,{...segmentation,transform}):null);
  if(plan)segments=plan.segments;
  if(!Array.isArray(segments)||!segments.length)throw Error('Empty speech plan');
  const controller=createResourceController({maxWorkers:workers});
@@ -37,7 +37,7 @@ export function createSession({context,segments,passages,transform,segmentation,
    const start=cursor+pending.size;
    if(start>=segments.length)return;
    const began=performance.now();let fresh=0;
-   await compiler.compile(segments.slice(start,start+count),{voice,onBlock:async b=>{
+   await compiler.compile(segments.slice(start,start+(count===1?1:2*count)),{voice,onBlock:async b=>{
     if(!active||token!==epoch)return;
     if(!b.cached)fresh+=b.metrics.seconds;
     const pcm=new Int16Array(await b.pcm.arrayBuffer());if(!active||token!==epoch)return;

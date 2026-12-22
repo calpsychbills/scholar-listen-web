@@ -1,6 +1,5 @@
-import {documentAudio,exportBook,importBook} from './document-audio.js'
+import {documentAudio,exportBook,importBook,planFor} from './document-audio.js'
 import {createCompiler} from './compiler.js'
-import {buildSpeechPlan} from './speech-plan.js'
 import {createSession} from './progressive-session.js';
 import {reflow} from './phrasing.js?v=16'
 import {rolling} from './rolling.js?v=16'
@@ -42,6 +41,7 @@ function library(){
  $('list').append(row)
  }
 }
+let paragraphBreaks=[]
 let automatic=[],edits={},pages=[],phrases=[]
 function openDoc(d){
  const previous=current
@@ -91,6 +91,7 @@ function openDoc(d){
   $('progressiveMode').checked=true
   showEngine();showMode()
  }
+ paragraphBreaks=phrases.flatMap((p,i)=>barriers.has(p.start)?[i]:[])
  const indices=new Map(phrases.map((p,i)=>[p.start,i]))
  automatic=automatic.map(h=>({...h,start:indices.get(h.start)}))
  edits=Object.fromEntries(Object.entries(edits).filter(([k])=>indices.has(+k)).map(([k,v])=>[indices.get(+k),v]))
@@ -342,7 +343,9 @@ async function startProgressive(){
   if(!Audio)throw Error('Web Audio unavailable');
   const context=new Audio();progressiveContext=context;await context.resume();
   if(token!==serial)return;
-  const session=createSession({context,passages:spokenParts(),compilerOptions:{vault:documentAudio(current.id)},voice:$('naturalVoice').value,workers:+$('workerLimit').value,rate:+$('rate').value,
+  const preparedPlan=await planFor(planInput(),()=>token===serial)
+  if(token!==serial)return
+  const session=createSession({context,preparedPlan,compilerOptions:{vault:documentAudio(current.id)},voice:$('naturalVoice').value,workers:+$('workerLimit').value,rate:+$('rate').value,
    onEnded:()=>{if(token===serial){stop();at=0;render();say('Finished reading.')}},
    onError:e=>{if(token===serial){stop();note('Progressive playback failed: '+e.message+'. Uncheck Whole paper to use the existing player.')}}});
   progressive=session;
@@ -525,6 +528,11 @@ function showMode(){
  $('progressiveOptions').hidden=!enabled
  for(const id of ['standardOptions','drive','driveInfo'])$(id).hidden=enabled
 }
+function planInput(){
+ const voice=$('naturalVoice').value
+ return {id:current.id,voice,spoken:spokenParts(),sections,breaks:paragraphBreaks,
+  joins:current.recording?.voice===voice?(current.recording.joins||[]):undefined}
+}
 function spokenParts(){
  const r=current.recording
  return r?.voice===$('naturalVoice').value?r.spoken:parts.map(s=>transform(s))
@@ -556,7 +564,7 @@ async function manageAudio(action,file){
  dialog.showModal()
  try{
   if(action==='store'){
-   const {segments}=buildSpeechPlan(spokenParts())
+   const {segments}=await planFor(planInput(),()=>!cancelled&&token===serial)
    progress(0,segments.length)
    compiler=createCompiler({vault:documentAudio(id,()=>!cancelled&&token===serial),workers:+$('workerLimit').value,onStorageError:e=>{throw e}})
    await compiler.compile(segments,{voice,onBlock:b=>progress(b.index+1,segments.length)})
@@ -567,7 +575,7 @@ async function manageAudio(action,file){
    $('autoPaper').checked=false;rememberMode()
    note('Progressive audio deleted. Your document is still here.')
   }else if(action==='export'){
-   const blob=await exportBook({id,title:current.title,parts,spoken:spokenParts(),sections,position:at,voice},progress)
+   const blob=await exportBook({...planInput(),title:current.title,parts,position:at},progress)
    check()
    const a=document.createElement('a')
    a.href=URL.createObjectURL(blob);readyLinks.push(a.href)
@@ -621,7 +629,7 @@ function queuePaper(allow=true){
   let compiler
   try{
    const voice=$('naturalVoice').value,vault=documentAudio(current.id)
-   const {segments}=buildSpeechPlan(spokenParts()),total=segments.length
+   const {segments}=await planFor(planInput(),valid),total=segments.length
    if(!total)return status('No readable passages.')
    const count=await vault.coverage(segments,voice,valid)
    if(!valid())return

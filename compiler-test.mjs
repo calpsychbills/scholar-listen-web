@@ -9,3 +9,16 @@ assert.deepEqual(order,[0,1]);assert.equal(generated,2);
 await c.compile(['one','two'],{voice:'af_heart',onBlock:b=>assert.equal(b.cached,true)});
 assert.equal(generated,2);c.close();
 console.log('Compiler checkpoint and cache reuse checks passed');
+
+const sequence=[]
+const pool=createCompiler({workers:2,staggerMs:0,vault:{get:async()=>null,put:async()=>{}},
+ factory:()=>({postMessage(m){
+  sequence.push('start'+m.text)
+  setTimeout(()=>{sequence.push('end'+m.text);this.onmessage({data:{id:m.id,buffers:[new Int16Array([123]).buffer]}})},m.text==='slow'?160:5)
+ },terminate(){}})})
+const output=[]
+try{
+ await pool.compile(['start','slow','third','fourth'],{voice:'af_bella',onBlock:b=>output.push(b.index)})
+ assert.deepEqual(output,[0,1,2,3])
+ assert.ok(sequence.indexOf('startthird')<sequence.indexOf('endslow'))
+}finally{pool.close()}

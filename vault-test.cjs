@@ -77,5 +77,19 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  if(process.env.GITHUB_REF_NAME==='feature/audio-vault'&&process.env.GITHUB_EVENT_PATH&&
     JSON.parse(require('node:fs').readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')).head_commit?.message?.includes('[voice-bench]'))
   await require('./voice-bench.cjs')(browser)
+ await page.evaluate(async()=>{
+  const {planFor,documentAudio}=await import('./document-audio.js')
+  const {blockKey}=await import('./compiler.js')
+  const id=crypto.randomUUID(),voice='af_bella'
+  const spoken=['First.','Second.','Methods.','Third.','Fourth.','Fifth.','Sixth.']
+  const opts={id,voice,spoken,sections:[{start:2}],breaks:[4]}
+  const plan=await planFor(opts)
+  if(plan.joins.join()!=='0,4')throw Error('Section or paragraph boundary crossed')
+  const vault=documentAudio(id)
+  await vault.put(await blockKey('First.',voice),new Blob([new Int16Array([1,2])]))
+  if((await planFor(opts)).joins.join()!=='4')throw Error('Existing narration bypassed')
+  await vault.clear()
+ })
+ console.log('Grouping boundaries and existing audio checks passed')
  await require('./paper-test.cjs')(browser)
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

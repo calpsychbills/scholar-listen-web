@@ -6,3 +6,9 @@ assert.equal(p.segments.slice(0,-1).join(' '),text);
 assert.equal(p.indexForSource(4),0);assert.equal(p.sourceForIndex(p.segments.length-1),9);
 assert.equal(p.indexForSource(10),null);assert.ok(p.segments.every(s=>s.length<=100));
 console.log('Speech plan mapping checks passed');
+
+const pair=buildSpeechPlan(['Alpha.','Beta.','Results','Gamma.'],{joins:[0]})
+assert.deepEqual(pair.segments,['Alpha. Beta.','Results','Gamma.'])
+assert.equal(pair.indexForSource(1),0)
+assert.equal(pair.indexForSource(2),1)
+assert.throws(()=>buildSpeechPlan(['Foo.','Bar.'],{joins:[1]}))

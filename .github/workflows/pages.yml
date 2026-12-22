@@ -43,6 +43,7 @@ jobs:
           node vault-test.cjs
           node --experimental-default-type=module codec-test.mjs
           node --experimental-default-type=module prefetch-test.mjs
+          node --experimental-default-type=module worker-pool-test.mjs
           node web-test.cjs
           node kokoro-test.cjs
       - uses: actions/upload-pages-artifact@v4

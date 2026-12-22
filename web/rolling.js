@@ -11,7 +11,7 @@ export function rolling({player,start,count,rate,target,generate,play,position,s
  function describe(){
   if(!valid())return
   const seconds=Math.floor(available()/rate())
-  if(block)status('Playing · '+seconds+'s buffered'+(next===count?' · Ready to end':''))
+  if(block)status('Playing · '+seconds+'s buffered'+(next===count?' · Fully buffered':''))
   else status((started?'Refilling':'Buffering')+' · '+seconds+'s ready')
  }
  function advance(){
@@ -25,7 +25,8 @@ export function rolling({player,start,count,rate,target,generate,play,position,s
  function launch(handoff=false){
   if(!valid()||block||!ready.length)return
   const goal=target()*rate()
-  if(buffered<(handoff?Math.min(4*rate(),goal):goal)&&next<count&&ready.length<32)return
+  // Play even a partial block at handoff instead of waiting in silence.
+  if(!handoff&&buffered<goal&&next<count&&ready.length<32)return
   let duration=0
   const items=[]
   // Never split a passage at the boundary. Prefer longer blocks once warm.

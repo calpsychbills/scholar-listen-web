@@ -24,6 +24,22 @@ module.exports=async browser=>{
  console.log('Real PDF chapters',JSON.stringify(chapters))
  assert.ok(chapters.length>=6)
  await page.selectOption('#engine','kokoro')
+ await page.click('#prepSettings summary')
+ await page.selectOption('#workerLimit','2')
+ await page.evaluate(()=>{
+  window.inFlight=window.peakJobs=0
+  const Native=window.Worker
+  window.Worker=class extends Native {
+   constructor(...args){
+    super(...args)
+    this.addEventListener('message',({data})=>{if(data.buffers||data.error)window.inFlight--})
+   }
+   postMessage(...args){
+    window.peakJobs=Math.max(window.peakJobs,++window.inFlight)
+    super.postMessage(...args)
+   }
+  }
+ })
  const start=Date.now()
  await page.check('#autoPaper')
  assert.ok(await page.isChecked('#progressiveMode'))
@@ -32,13 +48,24 @@ module.exports=async browser=>{
  const state=await page.textContent('#paperState')
  console.log('Real PDF auto',state,(Date.now()-start)/1000)
  assert.match(state,/Whole paper ready/)
- for(const [action,expected] of [['archive','Archived']]){
-  await page.click('[data-action="'+action+'"]')
-  await page.waitForSelector('#vaultBusy',{state:'hidden',timeout:900000})
-  const msg=await page.textContent('#note')
-  console.log('Real PDF',action,msg,(Date.now()-start)/1000)
-  assert.ok(msg.startsWith(expected),msg)
- }
+ const peak=await page.evaluate(()=>window.peakJobs)
+ console.log('Concurrent Kokoro jobs',peak)
+ assert.equal(peak,2)
+ const packed=await page.evaluate(async()=>{
+  const db=await new Promise((resolve,reject)=>{
+   const r=indexedDB.open('scholarlisten-vault-1')
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+  })
+  const rows=await new Promise((resolve,reject)=>{
+   const r=db.transaction('pcm').objectStore('pcm').getAll()
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+  })
+  db.close()
+  return rows.length>0&&rows.every(r=>r.archive&&!r.pcm)
+ })
+ assert.ok(packed)
+ await page.click('#closePaper')
+ assert.equal(await page.textContent('#name'),'How historians read evidence')
  await page.context().setOffline(true)
  await page.reload()
  await page.getByText('Memory study',{exact:true}).first().click()
@@ -46,6 +73,7 @@ module.exports=async browser=>{
  assert.equal(await page.inputValue('#engine'),'kokoro')
  assert.ok(await page.isChecked('#progressiveMode'))
  assert.ok(await page.isChecked('#autoPaper'))
+ assert.equal(await page.inputValue('#workerLimit'),'2')
  await page.waitForFunction(()=>document.querySelector('#paperState').textContent.includes('Whole paper ready'))
  await page.evaluate(()=>{
   window.audioStats={count:0,duration:0,maxGap:0,last:0,peak:0,workers:0}

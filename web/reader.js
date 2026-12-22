@@ -34,7 +34,11 @@ function library(){
 }
 let automatic=[],edits={},pages=[],phrases=[]
 function openDoc(d){
- stop();clearLinks();forgetRecent();current=d;parts=[];automatic=[];pages=[]
+ const previous=current
+ stop();clearLinks();forgetRecent();current=d;
+ $('closePaper').hidden=d===demo
+ if(previous&&previous!==d)documentAudio(previous.id).closePaper().catch(()=>say('Some saved audio remains uncompressed.'))
+ parts=[];automatic=[];pages=[]
  const lines=d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  const detected=detect(lines,d.layout)
  const barriers=new Set(),lineStarts=new Set()
@@ -383,7 +387,19 @@ function setupNatural(){
  }
  document.addEventListener('visibilitychange',()=>queuePaper())
  showMode()
- $('workerLimit').onchange=()=>{if(progressive)go(at)};
+ if([1,2,3,4].includes(prefs.workers))$('workerLimit').value=String(prefs.workers)
+ $('workerLimit').onchange=()=>{
+  prefs.workers=+$('workerLimit').value;savePrefs()
+  if(progressive)go(at);else queuePaper()
+ }
+ $('closePaper').onclick=()=>openDoc(demo)
+ $('prep').onclick=()=>{
+  $('engine').value='kokoro'
+  $('progressiveMode').checked=true
+  prefs.engine='kokoro';prefs.naturalVoice=$('naturalVoice').value
+  rememberVoice();rememberMode();showEngine();showMode()
+  void manageAudio('store')
+ }
  if(['4','12','25','50','120'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
  $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
@@ -524,14 +540,14 @@ async function manageAudio(action,file){
  $('vaultCancel').onclick=cancel
  $('vaultCancel').disabled=action==='delete'
  const check=()=>{if(cancelled||token!==serial)throw Error('Cancelled')}
- const progress=(n,total)=>{check();$('vaultStatus').textContent=action+' · '+n+' of '+total}
+ const progress=(n,total)=>{check();$('vaultStatus').textContent=(action==='store'?'Preparing audio':action)+' · '+n+' of '+total}
  $('vaultStatus').textContent='Preparing '+action+'…'
  dialog.showModal()
  try{
   if(action==='store'){
    const {segments}=buildSpeechPlan(spokenParts())
    progress(0,segments.length)
-   compiler=createCompiler({vault,workers:+$('workerLimit').value,onStorageError:e=>{throw e}})
+   compiler=createCompiler({vault:documentAudio(id,()=>!cancelled&&token===serial),workers:+$('workerLimit').value,onStorageError:e=>{throw e}})
    await compiler.compile(segments,{voice,onBlock:b=>progress(b.index+1,segments.length)})
    rememberVoice();rememberMode()
    note('Stored on this device. Press Play with this voice.')
@@ -600,16 +616,16 @@ function queuePaper(allow=true){
    if(!valid())return
    const ready='Whole paper ready · '+total+' of '+total+' audio blocks saved. Press Play.'
    if(count===total)return status(ready)
-   if(!auto)return status(count+' of '+total+' audio blocks saved. Choose Store whole paper to finish.')
+   if(!auto)return status(count+' of '+total+' audio blocks saved. Tap Prep to finish.')
    release()
    rememberVoice()
-   compiler=createCompiler({vault,workers:1,onStorageError:e=>{throw e}})
+   compiler=createCompiler({vault:documentAudio(current.id,valid),workers:+$('workerLimit').value,onStorageError:e=>{throw e}})
    idleCompiler=compiler
    status('Preparing the whole paper · '+count+' of '+total+' already saved')
    await compiler.compile(segments,{voice,onBlock:b=>status('Preparing the whole paper · checked '+(b.index+1)+' of '+total+' blocks')})
    status(ready)
   }catch(e){
-   status(e.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Preparation interrupted. Choose Store whole paper to resume.')
+   status(e.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Preparation interrupted. Tap Prep to resume.')
   }finally{
    compiler?.close()
    if(idleCompiler===compiler)idleCompiler=null

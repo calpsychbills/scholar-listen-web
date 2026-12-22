@@ -15,14 +15,16 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
    terminate(){}
   }
  })
- await page.selectOption('#engine','kokoro')
- await page.check('#progressiveMode')
+ assert.equal(await page.textContent('#prep'),'Prep')
  async function action(name,prefix){
   await page.click('[data-action="'+name+'"]')
   await page.waitForSelector('#vaultBusy',{state:'hidden'})
   assert.ok((await page.textContent('#note')).startsWith(prefix),await page.textContent('#note'))
  }
  await action('store','Stored')
+ assert.equal(await page.inputValue('#engine'),'kokoro')
+ assert.ok(await page.isChecked('#progressiveMode'))
+ await page.click('#audioTools summary')
  const calls=await page.evaluate(()=>window.calls)
  assert.ok(calls>1)
  await action('archive','Archived')

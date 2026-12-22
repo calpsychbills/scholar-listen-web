@@ -4,10 +4,13 @@ import {buildSpeechPlan} from './speech-plan.js'
 import {packArchive,openArchive} from './archive-transfer.js'
 
 const db=createVault()
-export function documentAudio(id){
+export function documentAudio(id,packing){
  const range=IDBKeyRange.bound([id],[id,[]])
  return {
-  get:k=>db.get([id,k]), put:(k,pcm)=>db.put([id,k],pcm),
+  get:k=>db.get([id,k]), put:(k,pcm)=>packing?db.putPacked([id,k],pcm,packing):db.put([id,k],pcm),
+  async closePaper(){
+   for(const key of await db.keys(range))await db.archive(key)
+  },
   clear:()=>db.remove(range),
   async coverage(segments,voice,valid){
    const keys=new Set((await db.keys(range)).map(key=>key[1]))
@@ -21,7 +24,7 @@ export function documentAudio(id){
   },
   async convert(action,progress){
    const keys=await db.keys(range)
-   if(!keys.length)throw Error('No progressive audio yet. Choose Store first.')
+   if(!keys.length)throw Error('No progressive audio yet. Choose Prep first.')
    for(const [i,key] of keys.entries()){
     progress(i+1,keys.length)
     if(!await db[action](key))throw Error('Recording changed. Try again.')
@@ -35,7 +38,7 @@ export async function exportBook({id,title,voice,parts,spoken,sections,position}
  const blocks=segments.map((text,i)=>async()=>{
   progress(i+1,segments.length)
   const pcm=await vault.get(await blockKey(text,voice))
-  if(!pcm)throw Error('Choose Store to finish this voice before exporting.')
+  if(!pcm)throw Error('Choose Prep to finish this voice before exporting.')
   return pcm
  })
  return packArchive({title,voice,text:parts.join('\n'),blocks,metadata:{spoken,sections,position}})

@@ -1,0 +1,48 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']})
+ try{
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ page.on('pageerror',e=>console.log('page error',e.message))
+ page.on('console',m=>console.log(m.type(),m.text().slice(0,280)))
+ page.on('requestfailed',r=>console.log('request failed',r.url().split('?')[0].slice(0,165)))
+ const url=process.env.SCHOLAR_URL||'http://localhost:8080/scholar-listen-web/'
+ await page.goto(url)
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready})
+ await page.click('#paste')
+ await page.fill('#title','Voice check')
+ await page.fill('#text','The results are clear.')
+ await page.click('#save')
+ await page.waitForFunction(()=>document.querySelector('#name').textContent==='Voice check')
+ await page.selectOption('#engine','kokoro')
+ await page.evaluate(()=>document.getElementById('sample').value='The brain adapts to change.')
+ const waitForAudio=async()=>{
+ await page.waitForFunction(()=>document.querySelector('#kokoroPlayer').duration>0.2||document.querySelector('#note').textContent.includes('Could not'),null,{timeout:230000})
+ assert(!(await page.textContent('#note')).includes('Could not'),await page.textContent('#note'))
+ }
+ await page.click('#listen')
+ await waitForAudio()
+ await page.waitForFunction(()=>document.querySelector('#kokoroPlayer').currentTime>0.08)
+ console.log('Real Kokoro Heart playback advanced')
+ await page.click('#drive')
+ await page.waitForFunction(()=>document.querySelector('#downloads a')||document.querySelector('#note').textContent.includes('Could not'),null,{timeout:120000})
+ const stats=await page.evaluate(async()=>{
+ const link=document.querySelector('#downloads a')
+ if(!link)throw Error(document.querySelector('#note').textContent)
+ const bytes=await (await fetch(link.href)).arrayBuffer()
+ const pcm=new Int16Array(bytes,44)
+ return [new TextDecoder().decode(bytes.slice(0,4)),pcm.length,pcm.some(x=>Math.abs(x)>100)]
+ })
+ assert(stats[0]==='RIFF'&&stats[1]>4800&&stats[2])
+ console.log('Non-silent WAV verified',stats)
+ await page.context().setOffline(true)
+ await page.reload()
+ await page.getByText('Voice check',{exact:true}).click()
+ assert.equal(await page.inputValue('#engine'),'kokoro')
+ await page.click('#play')
+ await waitForAudio()
+ console.log('Prepared reading plays offline after reload')
+ await page.selectOption('#engine','device')
+ assert(await page.isVisible('#voice'))
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

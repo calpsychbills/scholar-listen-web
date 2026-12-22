@@ -1,0 +1,22 @@
+const prefix='scholarlisten-app-',version=prefix+'13a'
+const files=['./','index.html','reader.js?v=1.3','natural.js?v=13','science.js?v=1.1','sections.js?v=1.2','mark.svg','icon.png','app.webmanifest']
+self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting()))
+self.onactivate=e=>e.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)
+ await self.clients.claim()
+})())
+self.onfetch=e=>{
+ const r=e.request
+ if(r.method!=='GET'||!r.url.startsWith(self.registration.scope))return
+ const path=r.url.slice(self.registration.scope.length)
+ if(!files.includes(path)&&!path.startsWith('ort/')&&!path.startsWith('kokoro-worker.js')&&!path.startsWith('pdf.'))return
+ e.respondWith((async()=>{
+  const c=await caches.open(version)
+  if(r.mode!=='navigate'){const hit=await c.match(r);if(hit)return hit}
+  try{
+   const res=await fetch(r)
+   if(res.ok&&r.mode!=='navigate')await c.put(r,res.clone()).catch(()=>{})
+   return res
+  }catch(error){return await c.match(r)||Response.error()}
+ })())
+}

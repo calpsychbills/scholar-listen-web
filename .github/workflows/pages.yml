@@ -1,7 +1,7 @@
 name: Build and publish ScholarListen
 on:
   push:
-    branches: [main]
+    branches: [main, feature/natural-voice]
   workflow_dispatch:
 concurrency:
   group: scholarlisten-reader
@@ -19,7 +19,15 @@ jobs:
           node-version: 22
       - name: Bundle reader and PDF support
         run: |
-          npm install --no-save --ignore-scripts pdfjs-dist@4.10.38 playwright@1.56.1 sharp@0.34.5
+          npm install --no-save --ignore-scripts pdfjs-dist@4.10.38 playwright@1.56.1 sharp@0.34.5 kokoro-js@1.2.1 @huggingface/transformers@3.7.6 esbuild@0.25.12
+          mkdir web/ort
+          cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded*.{mjs,wasm} web/ort/
+          npx esbuild voice-worker.js --platform=browser --format=esm --bundle --minify --outfile=web/kokoro-worker.js --external:node:* --alias:fs/promises=./empty.cjs --alias:path=./empty.cjs --alias:fs=./empty.cjs
+          echo 'Kokoro-82M v1.0 by hexgrad (Apache 2.0) https://huggingface.co/hexgrad/Kokoro-82M' > web/notices.txt
+          for p in kokoro-js @huggingface/transformers onnxruntime-web phonemizer; do
+            echo "$p" >> web/notices.txt
+            cat node_modules/$p/LICENSE* >> web/notices.txt || true
+          done
           cp node_modules/pdfjs-dist/legacy/build/{pdf,pdf.worker}.mjs web/
           cp node_modules/pdfjs-dist/LICENSE web/pdfjs-LICENSE.txt
           node -e "require('sharp')('web/mark.svg').resize(512).png().toFile('web/icon.png').catch(e=>{console.error(e);process.exit(1)})"
@@ -30,6 +38,7 @@ jobs:
           cp -R web _site/scholar-listen-web
           python3 -m http.server 8080 --directory _site &
           node web-test.cjs
+          node kokoro-test.cjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web/
@@ -45,6 +54,7 @@ jobs:
           echo "Default Pages job still active" >&2
           exit 1
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -86,3 +96,4 @@ jobs:
           curl -fsSL "${SCHOLAR_URL}icon.png" -o /tmp/icon.png
           file /tmp/icon.png | grep 'PNG image data'
           node web-test.cjs
+          node kokoro-test.cjs

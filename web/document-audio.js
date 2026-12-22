@@ -9,6 +9,16 @@ export function documentAudio(id){
  return {
   get:k=>db.get([id,k]), put:(k,pcm)=>db.put([id,k],pcm),
   clear:()=>db.remove(range),
+  async coverage(segments,voice,valid){
+   const keys=new Set((await db.keys(range)).map(key=>key[1]))
+   if(!keys.size)return 0
+   let count=0
+   for(let i=0;i<segments.length&&valid();i+=64){
+    const hashes=await Promise.all(segments.slice(i,i+64).map(s=>blockKey(s,voice)))
+    count+=hashes.filter(k=>keys.has(k)).length
+   }
+   return count
+  },
   async convert(action,progress){
    const keys=await db.keys(range)
    if(!keys.length)throw Error('No progressive audio yet. Choose Store first.')

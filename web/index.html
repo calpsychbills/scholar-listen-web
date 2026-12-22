@@ -24,13 +24,16 @@
 <select id="naturalVoice" aria-label="Kokoro voice">
 <option value="af_heart">Heart · US</option><option value="af_bella">Bella · US</option><option value="am_michael">Michael · US</option><option value="am_fenrir">Fenrir · US</option><option value="bf_emma">Emma · UK</option><option value="bm_george">George · UK</option>
 </select>
-<label for="progressiveMode"><input id="progressiveMode" type="checkbox" style="width:auto;min-height:0;margin:0"> Experimental progressive playback</label><div id="progressiveOptions" hidden><label for="workerLimit">Maximum workers</label><select id="workerLimit"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select><p>Foreground playback only. Speed changes pitch. Prepared audio uses a separate local cache.</p><p>Store the selected voice before a drive. Archive compresses saved voices for this title. Play opens archived blocks automatically. Restore expands them all.</p>
+<label for="progressiveMode"><input id="progressiveMode" type="checkbox" style="width:auto;min-height:0;margin:0"> Whole paper · saved audio</label>
+<p><label><input type="checkbox" id="autoPaper" style="width:auto;min-height:0;margin:0"> Prepare the open paper automatically when idle</label></p>
+<p id="paperState" role="status"></p>
+<p>Auto preparation uses Kokoro and device storage. Keep this tab visible and your screen awake. First use downloads about 120 MB. Use Wi-Fi.</p><div id="progressiveOptions" hidden><label for="workerLimit">Maximum workers</label><select id="workerLimit"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select><p>Foreground playback only. Speed changes pitch. Prepared audio uses a separate local cache.</p><p>Wait for “Whole paper ready” before listening to avoid pauses. Archive compresses saved voices for this title. Play opens archived blocks automatically. Restore expands them all.</p>
 <div class="row" id="vaultActions">
-<button data-action="store">Store</button><button data-action="archive">Archive</button><button data-action="restore">Restore</button>
+<button data-action="store">Store whole paper</button><button data-action="archive">Archive</button><button data-action="restore">Restore</button>
 <button data-action="export">Export</button><button data-action="import">Import</button><button data-action="delete">Delete audio</button></div>
 <input type="file" hidden id="bookFile" accept=".slisten,application/octet-stream">
 <p>Export includes audio, extracted text, sections and your place. Keep this file private. Import adds a new text with the recorded pronunciation for that voice.</p>
-</div><div id="standardOptions"><label for="bufferGoal" style="display:block;margin-top:12px">Audio buffer</label>
+</div><div id="standardOptions"><p>Live playback may pause if the voice falls behind. Select Whole paper above to save all the audio first.</p><label for="bufferGoal" style="display:block;margin-top:12px">Start playing after</label>
 <select id="bufferGoal" style="width:100%"><option value="4">Quick start · 4 seconds</option><option selected value="12">Balanced · 12 seconds</option><option value="25">Longer buffer · 25 seconds</option><option value="50">Double buffer · 25 + 25 seconds</option><option value="120">Adaptive · up to 2 minutes</option></select>
 <p>Double buffer prepares two blocks before starting, then loads the next while you listen. Times refer to audio length. If your device falls behind, use Prepare for drive.</p></div>
 <p>First play downloads about 120 MB over the internet. Use Wi-Fi. Your text stays on this device.</p>
@@ -67,5 +70,5 @@
 <div id="chapters"></div></details>
 <details open><summary>My library <span id="saved"></span></summary><div id="list"></div></details>
 <details><summary>Install &amp; listening tips</summary><p>On iPhone, open in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown. Add your papers after installation.</p><p>Use PDFs with selectable text. Check the reading order on columns. Scans need OCR first. Skips estimate time from word counts. Pause resumes at the beginning of the current passage. Test locked-screen playback while parked.</p></details>
-<footer>Web 2.0 development preview · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Kokoro downloads model and voice files from Hugging Face. <a href="notices.txt">Credits</a>. Share app sends just the link.</footer>
-</main><dialog id="vaultBusy" style="border:0;border-radius:18px;color:#132f36;max-width:85vw"><p id="vaultStatus" role="status"></p><button id="vaultCancel">Cancel</button></dialog><script type="module" src="reader.js?v=2alpha2"></script></html>
+<footer>Web 2.0 · Whole paper preview · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Kokoro downloads model and voice files from Hugging Face. <a href="notices.txt">Credits</a>. Share app sends just the link.</footer>
+</main><dialog id="vaultBusy" style="border:0;border-radius:18px;color:#132f36;max-width:85vw"><p id="vaultStatus" role="status"></p><button id="vaultCancel">Cancel</button></dialog><script type="module" src="reader.js?v=2alpha3"></script></html>

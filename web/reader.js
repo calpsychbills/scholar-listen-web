@@ -27,7 +27,7 @@ function library(){
  row.append(button(d.title,()=>openDoc(d)))
  if(d!==demo)row.append(button('Delete',async()=>{
  if(!confirm('Remove “'+d.title+'” from this browser?'))return
- try{if(current===d)stop();await documentAudio(d.id).clear();await clearAudio(d.id);await transact('readwrite',s=>s.delete(d.id));docs=docs.filter(x=>x!==d);if(current===d)openDoc(demo);library()}catch{say('Could not remove the document.')}
+ try{if(current===d)stop();await documentAudio(d.id).clear();await clearAudio(d.id);await transact('readwrite',s=>s.delete(d.id));docs=docs.filter(x=>x!==d);if(prefs.paperVoices){delete prefs.paperVoices[d.id];savePrefs()}if(current===d)openDoc(demo);library()}catch{say('Could not remove the document.')}
  }))
  $('list').append(row)
  }
@@ -86,6 +86,13 @@ function openDoc(d){
  delete d.legacy;delete d.pos
  $('kind').textContent=d.type+' · Now reading';$('name').textContent=d.title
  $('seek').max=parts.length-1;rebuildSections()
+ if(!d.recording){
+  $('progressiveMode').checked=!!prefs.wholePaper
+  const voice=prefs.paperVoices?.[d.id]||prefs.naturalVoice
+  if(Array.from($('naturalVoice').options).some(o=>o.value===voice))$('naturalVoice').value=voice
+  showMode()
+ }
+ queuePaper()
 }
 function rebuildSections(){
  const map=new Map(automatic.map(s=>[s.start,s]))
@@ -135,10 +142,11 @@ function render(){
  try{localStorage.setItem('pos12:'+current.id,phrases[at].start)}catch{}
  }
 }
-function stop(){serial++;stopNatural();previewing=false;$('preview').textContent='Preview voice';running=false;speech?.cancel();$('play').textContent='Play'}
+function stop(){serial++;stopNatural();previewing=false;$('preview').textContent='Preview voice';running=false;speech?.cancel();$('play').textContent='Play';queuePaper()}
 function go(n){const resume=running;stop();at=Math.min(parts.length-1,Math.max(0,n));render();if(resume)read()}
 function read(){speak(parts[at],false)}
 function speak(text,preview){
+ cancelPaper()
  if(driving)stop()
  if(natural())return narrate(text,preview)
  const voice=voices[+$('voice').value]
@@ -169,6 +177,7 @@ function showSample(){
  $('result').textContent=transform($('sample').value)
 }
 function rebuild(){
+ if(current)queuePaper()
  transform=pronunciation(prefs.entries,prefs.science)
  showSample()
  $('rules').replaceChildren()
@@ -217,6 +226,7 @@ const decks=[new Audio(),new Audio()]
 for(const deck of decks){deck.hidden=true;deck.preload='auto';deck.className='speechDeck';document.body.append(deck)}
 let player=decks[0]
 player.id='kokoroPlayer'
+let idleTimer,idleCompiler,idleEpoch=0
 let driving=false,stream,readyLinks=[]
 const natural=()=>$('engine').value==='kokoro'
 const note=msg=>$('note').textContent=msg
@@ -320,9 +330,9 @@ async function startProgressive(){
   if(token!==serial)return;
   const session=createSession({context,passages:spokenParts(),compilerOptions:{vault:documentAudio(current.id)},voice:$('naturalVoice').value,workers:+$('workerLimit').value,rate:+$('rate').value,
    onEnded:()=>{if(token===serial){stop();at=0;render();say('Finished reading.')}},
-   onError:e=>{if(token===serial){stop();note('Progressive playback failed: '+e.message+'. Uncheck experimental playback to use the existing player.')}}});
+   onError:e=>{if(token===serial){stop();note('Progressive playback failed: '+e.message+'. Uncheck Whole paper to use the existing player.')}}});
   progressive=session;
-  progressiveTimer=setInterval(()=>{if(token!==serial)return;const p=session.position();if(p&&p.source!==at){at=p.source;render()}note('Progressive buffer · '+Math.round(session.ahead())+' seconds')},500);
+  progressiveTimer=setInterval(()=>{if(token!==serial)return;const p=session.position();if(p&&p.source!==at){at=p.source;render()}note('Playing · audio ahead · '+Math.round(session.ahead())+' seconds')},500);
   await session.start(session.plan.indexForSource(at)??0);
  }catch(e){if(token===serial){stop();note('Progressive playback unavailable: '+e.message)}}
 }
@@ -359,7 +369,19 @@ function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
 function setupNatural(){
- $('progressiveMode').onchange=()=>{stop();clearLinks();showMode()}
+ $('progressiveMode').checked=!!prefs.wholePaper
+ $('autoPaper').checked=!!prefs.autoPaper
+ $('progressiveMode').onchange=()=>{
+  stop();clearLinks()
+  if(!$('progressiveMode').checked)$('autoPaper').checked=false
+  rememberMode();showMode();queuePaper()
+ }
+ $('autoPaper').onchange=()=>{
+  stop();clearLinks()
+  if($('autoPaper').checked)$('progressiveMode').checked=true
+  rememberMode();showMode();queuePaper()
+ }
+ document.addEventListener('visibilitychange',()=>queuePaper())
  showMode()
  $('workerLimit').onchange=()=>{if(progressive)go(at)};
  if(['4','12','25','50','120'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
@@ -367,10 +389,12 @@ function setupNatural(){
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
  if(Array.from($('naturalVoice').options).some(o=>o.value===prefs.naturalVoice))$('naturalVoice').value=prefs.naturalVoice
  showEngine()
- $('engine').onchange=$('naturalVoice').onchange=()=>{
+ $('engine').onchange=$('naturalVoice').onchange=e=>{
   stop();clearLinks();forgetRecent();showEngine()
   if(!natural())release()
-  prefs.engine=$('engine').value;prefs.naturalVoice=$('naturalVoice').value;savePrefs()
+  prefs.engine=$('engine').value;prefs.naturalVoice=$('naturalVoice').value
+  if(e.target===$('naturalVoice'))rememberVoice()
+  savePrefs();queuePaper()
  }
  $('listen').onclick=()=>$('preview').click()
  $('drive').onclick=drive
@@ -492,7 +516,7 @@ async function manageAudio(action,file){
  const dialog=$('vaultBusy')
  if(dialog.open)return
  if(action==='delete'&&!confirm('Delete all progressive voices for this title? Your text, sections and reading position will stay.'))return
- stop();clearLinks();release()
+ stop();clearLinks();release();cancelPaper()
  const token=serial,id=current.id,vault=documentAudio(id),voice=$('naturalVoice').value
  let compiler,cancelled=false
  const cancel=()=>{cancelled=true;compiler?.close();$('vaultStatus').textContent='Stopping…'}
@@ -509,9 +533,11 @@ async function manageAudio(action,file){
    progress(0,segments.length)
    compiler=createCompiler({vault,workers:+$('workerLimit').value,onStorageError:e=>{throw e}})
    await compiler.compile(segments,{voice,onBlock:b=>progress(b.index+1,segments.length)})
+   rememberVoice();rememberMode()
    note('Stored on this device. Press Play with this voice.')
   }else if(action==='delete'){
    await vault.clear()
+   $('autoPaper').checked=false;rememberMode()
    note('Progressive audio deleted. Your document is still here.')
   }else if(action==='export'){
    const blob=await exportBook({id,title:current.title,parts,spoken:spokenParts(),sections,position:at,voice},progress)
@@ -536,5 +562,57 @@ async function manageAudio(action,file){
   }
  }catch(e){
   if(token===serial)note(cancelled?'Stopped. Completed blocks for existing titles are kept.':e.name==='QuotaExceededError'?'Storage full. Free space and retry.':'Could not '+action+'. '+e.message)
- }finally{compiler?.close();dialog.close()}
+ }finally{compiler?.close();dialog.close();queuePaper(false)}
+}
+
+function rememberMode(){
+ prefs.wholePaper=$('progressiveMode').checked
+ prefs.autoPaper=$('autoPaper').checked
+ savePrefs()
+}
+function rememberVoice(){
+ prefs.paperVoices??={}
+ prefs.paperVoices[current.id]=$('naturalVoice').value
+ savePrefs()
+}
+function cancelPaper(){
+ idleEpoch++;clearTimeout(idleTimer)
+ idleCompiler?.close();idleCompiler=null
+ $('paperState').textContent=''
+}
+function queuePaper(allow=true){
+ cancelPaper()
+ const epoch=idleEpoch
+ const valid=()=>epoch===idleEpoch&&!document.hidden&&!running&&!driving&&!previewing&&
+  natural()&&$('progressiveMode').checked&&!$('vaultBusy').open
+ if(!current||!valid())return
+ const auto=allow&&$('autoPaper').checked&&current!==demo
+ const status=msg=>{if(valid())$('paperState').textContent=msg}
+ status(auto?'Waiting for a quiet moment…':'Checking saved audio…')
+ idleTimer=setTimeout(async()=>{
+  if(!valid())return
+  let compiler
+  try{
+   const voice=$('naturalVoice').value,vault=documentAudio(current.id)
+   const {segments}=buildSpeechPlan(spokenParts()),total=segments.length
+   if(!total)return status('No readable passages.')
+   const count=await vault.coverage(segments,voice,valid)
+   if(!valid())return
+   const ready='Whole paper ready · '+total+' of '+total+' audio blocks saved. Press Play.'
+   if(count===total)return status(ready)
+   if(!auto)return status(count+' of '+total+' audio blocks saved. Choose Store whole paper to finish.')
+   release()
+   rememberVoice()
+   compiler=createCompiler({vault,workers:1,onStorageError:e=>{throw e}})
+   idleCompiler=compiler
+   status('Preparing the whole paper · '+count+' of '+total+' already saved')
+   await compiler.compile(segments,{voice,onBlock:b=>status('Preparing the whole paper · checked '+(b.index+1)+' of '+total+' blocks')})
+   status(ready)
+  }catch(e){
+   status(e.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Preparation interrupted. Choose Store whole paper to resume.')
+  }finally{
+   compiler?.close()
+   if(idleCompiler===compiler)idleCompiler=null
+  }
+ },auto?3000:100)
 }

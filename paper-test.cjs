@@ -24,9 +24,15 @@ module.exports=async browser=>{
  console.log('Real PDF chapters',JSON.stringify(chapters))
  assert.ok(chapters.length>=6)
  await page.selectOption('#engine','kokoro')
- await page.check('#progressiveMode')
  const start=Date.now()
- for(const [action,expected] of [['store','Stored'],['archive','Archived']]){
+ await page.check('#autoPaper')
+ assert.ok(await page.isChecked('#progressiveMode'))
+ assert.ok(await page.isHidden('#bufferGoal'))
+ await page.waitForFunction(()=>/Whole paper ready|interrupted|Storage full/.test(document.querySelector('#paperState').textContent),null,{timeout:900000})
+ const state=await page.textContent('#paperState')
+ console.log('Real PDF auto',state,(Date.now()-start)/1000)
+ assert.match(state,/Whole paper ready/)
+ for(const [action,expected] of [['archive','Archived']]){
   await page.click('[data-action="'+action+'"]')
   await page.waitForSelector('#vaultBusy',{state:'hidden',timeout:900000})
   const msg=await page.textContent('#note')
@@ -37,8 +43,10 @@ module.exports=async browser=>{
  await page.reload()
  await page.getByText('Memory study',{exact:true}).first().click()
  await page.waitForFunction(()=>document.querySelector('#name').textContent==='Memory study')
- await page.selectOption('#engine','kokoro')
- await page.check('#progressiveMode')
+ assert.equal(await page.inputValue('#engine'),'kokoro')
+ assert.ok(await page.isChecked('#progressiveMode'))
+ assert.ok(await page.isChecked('#autoPaper'))
+ await page.waitForFunction(()=>document.querySelector('#paperState').textContent.includes('Whole paper ready'))
  await page.evaluate(()=>{
   window.audioStats={count:0,duration:0,maxGap:0,last:0,peak:0,workers:0}
   window.Worker=class{constructor(){audioStats.workers++;throw Error('Unexpected offline synthesis')}}

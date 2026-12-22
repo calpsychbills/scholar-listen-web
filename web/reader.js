@@ -1,3 +1,4 @@
+import {detect} from './sections.js?v=1.2'
 import {pronunciation} from './science.js?v=1.1'
 const $=id=>document.getElementById(id), say=m=>$('status').textContent=m
 const demo={id:'sample',type:'Sample',title:'How historians read evidence',text:
@@ -24,25 +25,62 @@ function library(){
  $('list').append(row)
  }
 }
+let automatic=[],edits={},pages=[]
 function openDoc(d){
- stop();current=d;parts=[];sections=[]
- for(const line of d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)){
- const h=line.match(/^(?:#{1,6}\s+|(?:\d+(?:\.\d+)*[.)]?)\s+)(.{1,85})$/)
- if((h&&!/[.!?]$/.test(line))||/^(?:abstract|introduction|background|objectives?|materials and methods|methods?|methodology|participants|procedure|analysis|results?(?: and discussion)?|discussion|limitations|conclusions?|summary|references|acknowledg[e]?ments|appendix)\s*[:.]?$/i.test(line)){
- sections.push({name:h?h[1]:line,start:parts.length})
- }else if(!sections.length)sections.push({name:'Opening',start:0})
- for(const sentence of line.split(/(?<=[.!?])\s+/)){
- for(const chunk of sentence.match(/.{1,175}(?:\s+|$)|.{1,175}/gu)||[])parts.push(chunk.trim())
- }
- }
+ stop();current=d;parts=[];automatic=[];pages=[]
+ const lines=d.text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ const detected=detect(lines,d.layout)
+ try{edits=JSON.parse(localStorage.getItem('sections:'+d.id)||'{}')||{}}catch{edits={}}
+ lines.forEach((line,i)=>{
+  if(detected[i])automatic.push({...detected[i],start:parts.length})
+  for(const sentence of line.split(/(?<=[.!?])\s+/)){
+   for(const chunk of sentence.match(/.{1,175}(?:\s+|$)|.{1,175}/gu)||[]){
+    parts.push(chunk.trim());pages.push(d.layout?.[i]?.page)
+   }
+  }
+ })
  at=Math.min(parts.length-1,d.pos||0)
  $('kind').textContent=d.type+' · Now reading';$('name').textContent=d.title
- $('chapters').replaceChildren(...sections.map(s=>button(s.name,()=>go(s.start))))
- $('seek').max=parts.length-1;render()
+ $('seek').max=parts.length-1;rebuildSections()
+}
+function rebuildSections(){
+ const map=new Map(automatic.map(s=>[s.start,s]))
+ for(const [key,name] of Object.entries(edits)){
+  const start=Number(key)
+  if(!parts[start])continue
+  if(!name)map.delete(start)
+  else map.set(start,{name,start,depth:1})
+ }
+ if(!map.has(0))map.set(0,{name:'Opening',start:0,depth:1,opening:true})
+ sections=[...map.values()].sort((a,b)=>a.start-b.start)
+ $('chapters').replaceChildren(...sections.map(s=>{
+  const b=button(s.name,()=>go(s.start))
+  b.style.paddingLeft=(10+Math.min(s.depth-1,3)*15)+'px'
+  if(pages[s.start]){const page=document.createElement('span');page.textContent='p. '+pages[s.start];b.append(page)}
+  return b
+ }))
+ $('resetSections').hidden=!Object.keys(edits).length
+ render()
+}
+function saveSections(){
+ try{localStorage.setItem('sections:'+current.id,JSON.stringify(edits))}
+ catch{say('Changes apply to this visit only. Browser storage is unavailable.')}
+ rebuildSections()
+}
+$('markSection').onclick=()=>{
+ const s=sections[section()]
+ if(at===s.start&&!s.opening){edits[at]=null;saveSections();return}
+ const name=prompt('Name the section that starts at this passage',parts[at].slice(0,85))
+ if(name?.trim()){edits[at]=name.trim().slice(0,110);saveSections()}
+}
+$('resetSections').onclick=()=>{
+ if(confirm('Reset section changes for this document?')){edits={};saveSections()}
 }
 function section(){return sections.findLastIndex(s=>s.start<=at)}
 function render(){
  const i=section()
+ $('markSection').textContent=sections[i].start===at&&!sections[i].opening?'Hide this heading':'Add heading here'
+ $('where').textContent=(i+1)+' of '+sections.length
  $('heading').textContent=sections[i].name;$('excerpt').textContent=parts[at]
  $('seek').value=at;$('counter').textContent='Passage '+(at+1)+' of '+parts.length
  $('play').textContent=running?'Pause':'Play'
@@ -144,9 +182,9 @@ function skip(dir){
 }
 $('back').onclick=()=>skip(-1);$('next30').onclick=()=>skip(1)
 $('paste').onclick=()=>{$('editor').hidden=!$('editor').hidden;if(!$('editor').hidden)$('text').focus()}
-async function add(type,title,text,file){
+async function add(type,title,text,file,layout){
  if(!text.trim())throw Error('No selectable text. Try a text PDF or paste text.')
- const d={id:crypto.randomUUID(),type,title,text,file}
+ const d={id:crypto.randomUUID(),type,title,text,file,layout}
  if(!db)throw Error('Browser storage unavailable. Open in Safari and allow site data.')
  await new Promise((ok,no)=>{
  const t=db.transaction('docs','readwrite'),s=t.objectStore('docs'),count=s.index('type').count(type)
@@ -172,20 +210,28 @@ $('files').onchange=async e=>{
  say('Opening '+f.name)
  const lib=await import('./pdf.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.mjs',import.meta.url).href
  pdf=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise
- const lines=[]
+ const lines=[],sizes=[]
  for(let n=1;n<=pdf.numPages;n++){
  say('Reading page '+n+' of '+pdf.numPages)
  const page=await pdf.getPage(n),content=await page.getTextContent()
- let line='',y
+ let line='',y,height=0
+ function flush(){
+  if(line.trim()){lines.push(line);sizes.push({page:n,height})}
+  line='';height=0
+ }
  for(const item of content.items){
  if(!item.transform)continue
- if(y!==undefined&&Math.abs(item.transform[5]-y)>4){lines.push(line);line=''}
+ if(y!==undefined&&Math.abs(item.transform[5]-y)>4){flush()}
  y=item.transform[5];line+=item.str
- if(item.hasEOL){lines.push(line);line=''}
+ if(item.str.trim())height=Math.max(height,Math.abs(item.height||item.transform[3]))
+ if(item.hasEOL){flush()}
  }
- lines.push(line);page.cleanup()
+ flush();page.cleanup()
  }
- await add('PDF',f.name.replace(/\.pdf$/i,''),lines.join('\n'),f)
+ const heights=sizes.map(x=>x.height).filter(Boolean).sort((a,b)=>a-b)
+ const body=heights[Math.floor(heights.length/2)]||0
+ const layout=sizes.map(({page,height})=>({page,large:body>0&&height>body*1.13}))
+ await add('PDF',f.name.replace(/\.pdf$/i,''),lines.join('\n'),f,layout)
  }catch(err){errors.push(f.name+' — '+err.message)}finally{await pdf?.destroy().catch(()=>{})}
  }
  $('pdf').disabled=false;say(errors.join(' · ')||'Saved in this browser.')

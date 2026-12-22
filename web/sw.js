@@ -1,5 +1,5 @@
-const prefix='scholarlisten-app-',version=prefix+'2alpha4'
-const files=['./','index.html','reader.js?v=2alpha4','rolling.js?v=16','natural.js?v=16','science.js?v=1.1','sections.js?v=1.2','phrasing.js?v=16','progressive-session.js','speech-plan.js','linguistic-segmenter.js','resource-controller.js','compiler.js','audio-vault.js','document-audio.js','archive-transfer.js','audio-codec.js','worker-pool.js','acoustics.js','playback-timeline.js','prefetch-manager.js','mark.svg','icon.png','app.webmanifest']
+const prefix='scholarlisten-app-',version=prefix+'2alpha5'
+const files=['./','index.html','reader.js?v=2alpha5','rolling.js?v=16','natural.js?v=16','science.js?v=1.1','sections.js?v=1.2','phrasing.js?v=16','progressive-session.js','speech-plan.js','linguistic-segmenter.js','resource-controller.js','compiler.js','audio-vault.js','document-audio.js','archive-transfer.js','audio-codec.js','worker-pool.js','acoustics.js','playback-timeline.js','prefetch-manager.js','mark.svg','icon.png','app.webmanifest']
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)

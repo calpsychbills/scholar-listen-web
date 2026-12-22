@@ -7,6 +7,10 @@
 #studio summary{color:#145a56}#studio label{display:block;font-weight:600;margin:12px 0 6px}#studio .switch{display:flex;align-items:center;gap:10px}#science{width:22px;min-height:22px;margin:0;accent-color:#145a56}#studio textarea{resize:vertical}#studio button{color:#145a56}#preview,#apply{background:#145a56;color:white!important}#studio hr{border:0;border-top:1px solid #dde2dd;margin:20px 0}#rules .row{border-top:1px solid #eee;padding:8px 0;flex-wrap:wrap}#rules span{flex:1;min-width:110px;overflow-wrap:anywhere}#result{background:#eef6f2;padding:12px;border-radius:10px;overflow-wrap:anywhere}#studio p{margin:8px 0}#studioMsg{color:#145a56;font-weight:600}#studio summary{gap:4px}
 #chapters button{display:flex;justify-content:space-between;gap:8px}#chapters span,#where{font-size:13px;white-space:nowrap;font-weight:500;color:#47676a}#sectionTools{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}#sectionTools button{font-size:14px;color:#145a56}#sectionHelp{font-size:13px;margin:6px 0 12px}
 #engine{width:100%;margin:0 0 10px}#natural{margin-top:14px}#natural button,#natural select{color:#132f36;background:#ecfff6;font-size:15px}#natural p{min-height:0;margin:9px 0;font-size:14px}#natural a{color:#a7e8cc}#natural .row{flex-wrap:wrap}#naturalVoice{width:100%}#voice[hidden],#natural[hidden]{display:none}#progress{accent-color:#a7e8cc;width:100%}#engine option{background:white}#downloads a{display:block;padding:6px 0}#note{overflow-wrap:anywhere}#natural button{min-width:100px}
+#list .row{padding:6px 0;gap:6px}#list .row button:first-child{flex:1;min-width:0;padding-left:4px}
+#list .row button:not(:first-child){flex:none;padding:9px;font-size:15px}
+#list .paperPrep{background:#daf3e9;color:#105b55;font-weight:700;min-width:60px;text-align:center}
+#vaultStatus{overflow-wrap:anywhere}
 </style>
 <main>
 <header><strong><img src="mark.svg" width="36" alt="">ScholarListen</strong><button id="share">Share app</button></header>
@@ -73,4 +77,4 @@
 <details open><summary>My library <span id="saved"></span></summary><div id="list"></div></details>
 <details><summary>Install &amp; listening tips</summary><p>On iPhone, open in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown. Add your papers after installation.</p><p>Use PDFs with selectable text. Check the reading order on columns. Scans need OCR first. Skips estimate time from word counts. Pause resumes at the beginning of the current passage. Test locked-screen playback while parked.</p></details>
 <footer>Web 2.0 · Whole paper preview · Documents stay in this browser. Keep your originals. Clearing site data removes your library. Kokoro downloads model and voice files from Hugging Face. <a href="notices.txt">Credits</a>. Share app sends just the link.</footer>
-</main><dialog id="vaultBusy" style="border:0;border-radius:18px;color:#132f36;max-width:85vw"><p id="vaultStatus" role="status"></p><button id="vaultCancel">Cancel</button></dialog><script type="module" src="reader.js?v=2alpha4"></script></html>
+</main><dialog id="vaultBusy" style="border:0;border-radius:18px;color:#132f36;max-width:85vw"><p id="vaultStatus" role="status"></p><button id="vaultCancel">Cancel</button></dialog><script type="module" src="reader.js?v=2alpha5"></script></html>

@@ -25,6 +25,16 @@ function library(){
  for(const d of [...docs,demo]){
  const row=document.createElement('div');row.className='row'
  row.append(button(d.title,()=>openDoc(d)))
+ if(d!==demo){
+  const prep=button('Prep',async()=>{
+   if(current!==d)openDoc(d)
+   await prepareCurrent()
+   if(current===d)$('play').scrollIntoView({block:'center'})
+  })
+  prep.className='paperPrep'
+  prep.setAttribute('aria-label','Prep '+d.title)
+  row.append(prep)
+ }
  if(d!==demo)row.append(button('Delete',async()=>{
  if(!confirm('Remove “'+d.title+'” from this browser?'))return
  try{if(current===d)stop();await documentAudio(d.id).clear();await clearAudio(d.id);await transact('readwrite',s=>s.delete(d.id));docs=docs.filter(x=>x!==d);if(prefs.paperVoices){delete prefs.paperVoices[d.id];savePrefs()}if(current===d)openDoc(demo);library()}catch{say('Could not remove the document.')}
@@ -372,6 +382,13 @@ async function drive(){
 function showEngine(){
  $('voice').hidden=natural();$('natural').hidden=!natural()
 }
+function prepareCurrent(){
+  $('engine').value='kokoro'
+  $('progressiveMode').checked=true
+  prefs.engine='kokoro';prefs.naturalVoice=$('naturalVoice').value
+  rememberVoice();rememberMode();showEngine();showMode()
+  return manageAudio('store')
+ }
 function setupNatural(){
  $('progressiveMode').checked=!!prefs.wholePaper
  $('autoPaper').checked=!!prefs.autoPaper
@@ -393,13 +410,7 @@ function setupNatural(){
   if(progressive)go(at);else queuePaper()
  }
  $('closePaper').onclick=()=>openDoc(demo)
- $('prep').onclick=()=>{
-  $('engine').value='kokoro'
-  $('progressiveMode').checked=true
-  prefs.engine='kokoro';prefs.naturalVoice=$('naturalVoice').value
-  rememberVoice();rememberMode();showEngine();showMode()
-  void manageAudio('store')
- }
+ $('prep').onclick=prepareCurrent
  if(['4','12','25','50','120'].includes(prefs.bufferGoal))$('bufferGoal').value=prefs.bufferGoal
  $('bufferGoal').onchange=()=>{prefs.bufferGoal=$('bufferGoal').value;savePrefs();stream?.update()}
  if(prefs.engine==='kokoro')$('engine').value='kokoro'
@@ -540,7 +551,7 @@ async function manageAudio(action,file){
  $('vaultCancel').onclick=cancel
  $('vaultCancel').disabled=action==='delete'
  const check=()=>{if(cancelled||token!==serial)throw Error('Cancelled')}
- const progress=(n,total)=>{check();$('vaultStatus').textContent=(action==='store'?'Preparing audio':action)+' · '+n+' of '+total}
+ const progress=(n,total)=>{check();$('vaultStatus').textContent=(action==='store'?'Preparing '+current.title:action)+' · '+n+' of '+total}
  $('vaultStatus').textContent='Preparing '+action+'…'
  dialog.showModal()
  try{

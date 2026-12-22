@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {segmentSpeech} from './web/linguistic-segmenter.js';
+const text='Dr. Smith measured p = 0.05. The results were significant. Fig. 2 shows the results. The authors replicated the finding in another sample.';
+const parts=segmentSpeech(text,{maxChars:65,targetSeconds:5});
+assert.equal(parts.join(' '),text);
+assert.ok(parts.every(p=>p.length<=65));
+assert.ok(parts.every(p=>!/(?:Dr|Fig)\.$/.test(p)));
+assert.deepEqual(segmentSpeech(''),[]);
+assert.equal(segmentSpeech('x'.repeat(400)).join(''),'x'.repeat(400));
+console.log('Linguistic segmentation checks passed',parts);

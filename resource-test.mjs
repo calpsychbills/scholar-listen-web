@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {createResourceController} from './web/resource-controller.js';
+let now=0;const c=createResourceController({clock:()=>now});
+const input={bufferSeconds:90,rate:1,throughput:.5,measurementSeconds:30};
+assert.equal(c.decide(input).workers,1);
+now=60000;assert.equal(c.decide(input).workers,2);
+now=120000;assert.equal(c.decide({...input,throughput:.45}).workers,1);
+assert.equal(c.decide({...input,queuedBytes:40*1024*1024}).synthesize,false);
+assert.equal(c.decide({...input,quotaFailure:true}).pauseStorage,true);
+assert.equal(c.decide({...input,bufferSeconds:200,rate:2}).decode,true);
+assert.equal(c.decide({...input,bufferSeconds:200}).compress,true);
+console.log('Resource policy checks passed');

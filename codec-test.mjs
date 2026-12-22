@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {encodeBlock,decodeBlock} from './web/audio-codec.js';
+const pcm=new Blob([new Int16Array(24000).fill(123)]);
+const record=await encodeBlock(pcm);
+assert.equal(record.codec,'gzip-pcm');
+assert.ok(record.data.size<pcm.size);
+assert.deepEqual(new Uint8Array(await (await decodeBlock(record)).arrayBuffer()),new Uint8Array(await pcm.arrayBuffer()));
+await assert.rejects(()=>decodeBlock({...record,hash:'bad'}));
+await assert.rejects(()=>decodeBlock({...record,bytes:2}));
+await assert.rejects(()=>encodeBlock(new Blob(['x'])));
+console.log('Lossless codec checks passed');

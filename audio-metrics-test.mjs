@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {AudioMetrics} from './web/audio-metrics.js';
+let now=0;const m=new AudioMetrics(()=>now);
+m.record({kind:'inference',seconds:10,elapsedMs:20000});
+m.record({kind:'cache',seconds:100,elapsedMs:10});
+now=250;m.playback();m.underrun();
+assert.equal(m.snapshot().inference.perJobRate,.5);
+assert.equal(m.snapshot().cache.count,1);
+assert.equal(m.snapshot().startupMs,250);
+assert.equal(m.snapshot().underruns,1);
+assert.throws(()=>m.record({kind:'inference',seconds:-1,elapsedMs:1}));
+console.log('Audio metrics checks passed');
